@@ -1,0 +1,58 @@
+# Single source of tunables for TruthLens. Unknown keys are rejected at start-up.
+# Override any value with an environment variable: TRUTHLENS__<SECTION>__<KEY>=value
+
+[limits]
+max_upload_mb = 50
+max_duration_s = 30.0
+max_width = 1920          # longest side allowed (portrait 1080x1920 or landscape)
+max_height = 1920
+max_frames = 900
+ffprobe_timeout_s = 15
+decode_timeout_s = 120
+max_filename_len = 255
+max_batch_files = 200
+
+[ingest]
+spatial_frames = 16
+windows = 4
+window_len = 5
+work_width = 360
+work_height = 640
+edge_margin_frac = 0.04    # crop a border strip to drop corner logos and overlays
+letterbox_dark_level = 12  # mean level below which a border row/column is "bar"
+extensions = ["mp4", "mov", "webm"]
+
+[features]
+enabled = ["temporal", "frequency", "noise", "color", "compression"]
+use_metadata = false
+
+[cv]
+grouping = "metadata_cluster"   # metadata_cluster | filename | manual
+n_groups = 12
+n_splits = 5
+n_repeats = 3
+seed = 42
+
+[model]
+candidates = ["logistic", "tree", "rf", "gb"]
+search_budget = 20
+inner_splits = 3
+calibration = "platt"           # platt | isotonic
+n_estimators = 300
+
+[verdict]
+low = 0.35
+high = 0.65
+
+[output]
+clip_min = 0.02
+clip_max = 0.98
+neutral = 0.5
+
+[jobs]
+queue_limit = 4
+timeout_s = 3600
+
+[rigor]
+n_bootstrap = 1000
+n_permutations = 50

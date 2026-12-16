@@ -17,3 +17,6 @@ __pycache__/
 .coverage
 htmlcov/
 .DS_Store
+work/
+reports/ownvideos*
+*.zip

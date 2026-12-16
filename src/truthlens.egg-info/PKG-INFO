@@ -1,0 +1,24 @@
+Metadata-Version: 2.4
+Name: truthlens
+Version: 0.1.0
+Summary: TruthLens: estimate whether a short video is AI-generated, with a justification.
+Requires-Python: >=3.12
+Requires-Dist: numpy
+Requires-Dist: pandas
+Requires-Dist: scikit-learn
+Requires-Dist: opencv-python-headless
+Requires-Dist: scipy
+Requires-Dist: shap
+Requires-Dist: joblib
+Requires-Dist: skops
+Requires-Dist: fastapi
+Requires-Dist: uvicorn
+Requires-Dist: pydantic
+Requires-Dist: pydantic-settings
+Requires-Dist: python-multipart
+Requires-Dist: slowapi
+Requires-Dist: streamlit
+Requires-Dist: requests
+Requires-Dist: matplotlib
+Requires-Dist: imagehash
+Requires-Dist: pillow

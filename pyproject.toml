@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "truthlens"
+version = "0.1.0"
+description = "TruthLens: estimate whether a short video is AI-generated, with a justification."
+requires-python = ">=3.12"
+# Exact versions live in requirements.txt (pip freeze of the tested environment).
+dependencies = [
+  "numpy", "pandas", "scikit-learn", "opencv-python-headless", "scipy", "shap",
+  "joblib", "skops", "fastapi", "uvicorn", "pydantic", "pydantic-settings",
+  "python-multipart", "slowapi", "streamlit", "requests", "matplotlib",
+  "imagehash", "pillow",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src", "tests", "ui"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+# E501: the formatter wraps code at 88 (black style); long string literals stay whole.
+ignore = ["S101", "S603", "S607", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B011"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["cv2.*", "sklearn.*", "shap.*", "skops.*", "scipy.*", "slowapi.*",
+          "imagehash.*", "joblib.*", "matplotlib.*", "pandas.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["slow: slower tests"]
