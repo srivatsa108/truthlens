@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 
 import streamlit as st
 
+# Make `ui` importable however Streamlit is launched (make ui, or streamlit run ui/app.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from ui.api_client import ApiClient, ApiError
-from ui.pages import approach, batch, dataset, detect, models, present, train
+from ui.views import approach, batch, dataset, detect, models, present, train
 
 API_URL = os.environ.get("TRUTHLENS_API_URL", "http://127.0.0.1:8000")
 USER_PAGES = {"Detect": detect.render, "Approach and results": approach.render}
