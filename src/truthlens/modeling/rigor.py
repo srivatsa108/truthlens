@@ -58,8 +58,7 @@ def run_rigor(
 
     df = load_training_table(work_dir, cfg)
     x, y, g, cols = matrix(df, cfg)
-    cur = registry.current()
-    manifest = registry.manifest(cur) if cur else {}
+    manifest = registry.current_manifest()
     name = manifest.get("model_name", "rf")
     params = manifest.get("params", T.default_params(name))
     factory = T.factory_for(name, params, cfg, cfg.cv.seed)

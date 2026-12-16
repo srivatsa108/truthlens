@@ -11,12 +11,12 @@ from pathlib import Path
 from typing import Any
 
 _COLS = "id,type,status,progress,message,log,created,started,finished,result,error"
-_SELECT_ONE = "SELECT " + _COLS + " FROM jobs WHERE id=?"  # noqa: S608
+_SELECT_ONE = "SELECT " + _COLS + " FROM jobs WHERE id=?"  # noqa: S608  # nosec B608 - constant
 
 
 def _update_sql(sets: str) -> str:
     """`sets` only ever holds allowlisted column names (checked in update)."""
-    return "UPDATE jobs SET " + sets + " WHERE id=?"  # noqa: S608
+    return "UPDATE jobs SET " + sets + " WHERE id=?"  # noqa: S608  # nosec B608 - allowlisted
 
 
 class JobStore:

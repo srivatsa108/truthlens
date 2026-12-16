@@ -12,6 +12,7 @@ class JobParams(BaseModel):
     folder: Literal["data", "sample", "testdata"] | None = None
     steps: int | None = Field(default=None, ge=1, le=200)
     delay: float | None = Field(default=None, ge=0, le=5)
+    limit: int | None = Field(default=None, ge=5, le=1000)
 
 
 class JobRequest(BaseModel):

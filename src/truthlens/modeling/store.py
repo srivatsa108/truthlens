@@ -111,6 +111,13 @@ class ModelRegistry:
         parts = ptr.read_text().split()
         return parts[0] if parts else None
 
+    def current_manifest(self) -> dict[str, Any]:
+        """Manifest of the current version; raises ModelUnavailable when there is none."""
+        cur = self.current()
+        if cur is None:
+            raise ModelUnavailable("No trained model is available yet.")
+        return self.manifest(cur)
+
     def set_current(self, version: str, note: str = "") -> None:
         manifest_path = self._root / version / "manifest.json"
         if not manifest_path.exists():

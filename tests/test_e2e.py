@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import time
 from pathlib import Path
@@ -156,6 +157,21 @@ def test_08_rigor_job_writes_intervals(client: TestClient, deps: Deps) -> None:
     assert r["permutation"]["p_value"] <= 0.5 and r["ablation"]
     text = (deps.docs_dir / "EVALUATION.md").read_text()
     assert "Permutation test" in text and "Leave-one-group-out" in text
+    f = r["faithfulness"]
+    assert f["mean_conf_drop_top_shap"] > f["mean_conf_drop_random"]
+    assert "Faithfulness" in text
+    assert "False positive" in (deps.docs_dir / "FAILURE_GALLERY.md").read_text()
+    assert "Intended use" in (deps.docs_dir / "MODEL_CARD.md").read_text()
+    gallery = (deps.docs_dir / "FAILURE_GALLERY.md").read_text()
+    assert "real_" not in gallery and "fake_" not in gallery  # no file names leak
+
+
+def test_08b_robustness_job_reports_auc_drop(client: TestClient, deps: Deps) -> None:
+    r = run_job(client, "robustness", {"limit": 12})["result"]
+    assert r["n"] >= 8 and len(r["rows"]) == 5
+    assert all(row["auc"] == row["auc"] for row in r["rows"])  # not NaN
+    assert "Robustness to re-encoding" in (deps.docs_dir / "EVALUATION.md").read_text()
+    assert not list(deps.work_dir.glob("tl_robust_*"))  # temp copies removed
 
 
 def test_09_promote_runs_quick_verify(client: TestClient) -> None:
@@ -211,6 +227,36 @@ def test_10_batch_names_exact_duplicates_and_resume(
         and again["result"]["n"] == 6
     )
     assert client.get("/v1/batch/csv", headers=U).status_code == 403
+
+
+def test_10b_cancel_then_resume_gives_the_same_csv(deps: Deps) -> None:
+    from truthlens.jobs.handlers import batch_job
+    from truthlens.jobs.runner import JobCancelled, JobContext
+
+    out = deps.work_dir / "batch"
+    reference = (out / "predictions.csv").read_text()
+    (out / "partial_testdata.json").unlink()
+    (out / "predictions.csv").unlink()
+    (out / "predictions.valid").unlink()
+
+    class CancelAfter(JobContext):
+        calls = 0
+
+        def progress(self, frac: float, message: str = "") -> None:
+            type(self).calls += 1
+            if type(self).calls >= 3:
+                self.cancel_event.set()
+            super().progress(frac, message)
+
+    jid = deps.jobs.create("batch")
+    with pytest.raises(JobCancelled):
+        batch_job(deps, CancelAfter(jid, {"folder": "testdata"}, deps.jobs, 600))
+    partial = json.loads((out / "partial_testdata.json").read_text())["results"]
+    assert 0 < len(partial) < 6  # some work was saved
+    assert not (out / "predictions.csv").exists()  # and no half-written CSV
+    jid2 = deps.jobs.create("batch")
+    report = batch_job(deps, JobContext(jid2, {"folder": "testdata"}, deps.jobs, 600))
+    assert report["valid"] and (out / "predictions.csv").read_text() == reference
 
 
 def test_11_reports_and_summary(client: TestClient) -> None:

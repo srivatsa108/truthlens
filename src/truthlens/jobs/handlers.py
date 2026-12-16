@@ -15,8 +15,10 @@ from truthlens.jobs.csv_validator import validate_predictions_csv
 from truthlens.jobs.runner import Handler, JobContext
 from truthlens.modeling import audit as audit_mod
 from truthlens.modeling import dataset as dataset_mod
+from truthlens.modeling.diagnostics import run_diagnostics, write_model_card
 from truthlens.modeling.labels import CsvLabelSource, FolderLabelSource, list_videos
 from truthlens.modeling.rigor import run_rigor
+from truthlens.modeling.robustness import run_robustness
 from truthlens.modeling.training import run_training
 
 if TYPE_CHECKING:
@@ -98,8 +100,32 @@ def train_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
 
 
 def evaluate_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
-    return run_rigor(
-        deps.cfg, deps.work_dir, deps.docs_dir, deps.registry, ctx.progress
+    """Intervals, permutation test, ablation, faithfulness, gallery and model card."""
+
+    def part(lo: float, hi: float) -> Any:
+        return lambda f, m: ctx.progress(lo + (hi - lo) * f, m)
+
+    rigor = run_rigor(
+        deps.cfg, deps.work_dir, deps.docs_dir, deps.registry, part(0.0, 0.8)
+    )
+    diag = run_diagnostics(
+        deps.cfg, deps.work_dir, deps.docs_dir, deps.registry, part(0.8, 1.0)
+    )
+    write_model_card(deps.registry, deps.docs_dir, rigor)
+    return {**rigor, "faithfulness": diag["faithfulness"]}
+
+
+def robustness_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
+    return run_robustness(
+        deps.cfg,
+        _training_items(deps),
+        deps.backend,
+        deps.work_dir,
+        deps.docs_dir,
+        deps.registry,
+        limit=ctx.params.get("limit"),
+        progress=ctx.progress,
+        cancelled=ctx.cancelled,
     )
 
 
@@ -210,6 +236,7 @@ def build_handlers(deps: Deps) -> dict[str, Handler]:
         "extract": bind(extract_job),
         "train": bind(train_job),
         "evaluate": bind(evaluate_job),
+        "robustness": bind(robustness_job),
         "batch": bind(batch_job),
         "dummy": bind(dummy_job),
     }

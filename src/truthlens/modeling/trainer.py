@@ -59,7 +59,7 @@ def make_model(
 
 def default_params(name: str) -> Params:
     table: dict[str, Params] = {
-        "logistic": {"C": 1.0},
+        "logistic": {"alpha": 1.0},
         "tree": {"max_depth": 4, "min_samples_leaf": 5},
         "rf": {"max_depth": None, "min_samples_leaf": 2, "max_features": "sqrt"},
         "gb": {
@@ -79,7 +79,7 @@ def _pick(rng: np.random.Generator, options: list[Any]) -> Any:
 def sample_params(name: str, rng: np.random.Generator) -> Params:
     """One random configuration from a small, fixed search space."""
     if name == "logistic":
-        return {"C": float(10 ** rng.uniform(-3, 2))}
+        return {"alpha": float(10 ** rng.uniform(-2, 3))}
     if name == "tree":
         return {
             "max_depth": _pick(rng, [2, 3, 4, 6, 8]),

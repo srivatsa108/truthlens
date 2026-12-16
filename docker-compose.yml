@@ -1,0 +1,81 @@
+# Default profile: two services. Only the UI port is published, on 127.0.0.1.
+# Paths with spaces: keep every value quoted. Set them in .env (see .env.example).
+name: truthlens
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: truthlens-api:local
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TRUTHLENS_USER_KEY: "${TRUTHLENS_USER_KEY:?set TRUTHLENS_USER_KEY in .env}"
+      TRUTHLENS_ADMIN_KEY: "${TRUTHLENS_ADMIN_KEY:?set TRUTHLENS_ADMIN_KEY in .env}"
+      TRUTHLENS_MODEL_FROZEN: "${TRUTHLENS_MODEL_FROZEN:-false}"
+      TRUTHLENS_CORS_ORIGINS: '["http://127.0.0.1:8501","http://localhost:8501"]'
+    volumes:
+      - type: bind
+        source: "${DATA_ROOT:-./data}"
+        target: /mnt/data
+        read_only: true
+      - type: bind
+        source: "${SAMPLE_DIR:-./sample}"
+        target: /mnt/sample
+        read_only: true
+      - type: bind
+        source: "${TEST_DIR:-./testdata}"
+        target: /mnt/testdata
+        read_only: true
+      - type: bind
+        source: "${MODELS_DIR:-./models}"
+        target: /models
+      - type: bind
+        source: "${CACHE_DIR:-./features_cache}"
+        target: /features_cache
+      - type: bind
+        source: "${WORK_DIR:-./work}"
+        target: /work
+      - type: bind
+        source: "./docs"
+        target: /app/docs
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    networks: [internal]
+    mem_limit: 6g
+    cpus: 4
+    pids_limit: 512
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/ui.Dockerfile
+    image: truthlens-ui:local
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # The UI holds no keys. It only needs to know where the API is.
+      TRUTHLENS_API_URL: "http://api:8000"
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8501:8501"
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    networks: [internal, edge]
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 256
+    restart: unless-stopped
+
+networks:
+  internal:
+    internal: true   # the API has no route to the internet
+  edge: {}           # lets the host reach the published UI port

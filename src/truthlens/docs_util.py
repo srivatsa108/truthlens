@@ -23,7 +23,9 @@ def update_section(path: Path, tag: str, body: str, title: str = "") -> None:
 
 def md_table(headers: list[str], rows: list[list[object]]) -> str:
     def cell(v: object) -> str:
-        return f"{v:.3f}" if isinstance(v, float) else str(v)
+        if isinstance(v, float):
+            return "n/a" if v != v else f"{v:.3f}"
+        return str(v)
 
     lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
     lines += ["| " + " | ".join(cell(v) for v in r) + " |" for r in rows]
