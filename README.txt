@@ -1,9 +1,9 @@
 TruthLens: Real or AI? Detecting synthetic videos
 =================================================
 
-Team:     [[TEAM NAME]]
-Members:  [[MEMBER 1 NAME]] ([[SRN 1]]),  [[MEMBER 2 NAME]] ([[SRN 2]])
-Contact:  [[INSTITUTIONAL EMAIL]]
+Team:     Team name to be completed at submission
+Members:  Member and SRN details to be completed at submission
+Contact:  Institutional email to be completed at submission
 
 WHAT IT DOES
 ------------
@@ -86,13 +86,12 @@ APPROACH
 
 RESULTS
 -------
-Filled from the generated reports (docs/EVALUATION.md, docs/MODEL_SELECTION.md,
-docs/MODEL_CARD.md) after training on the supplied data:
-  Grouped-CV ROC-AUC (nested, 95% CI): [[AUC AND INTERVAL]]
-  Metadata-only baseline (shortcut check): [[METADATA-ONLY AUC]]
-  Permutation-test p-value: [[P-VALUE]]
-  Share of videos in the "uncertain" band: [[UNCERTAIN SHARE]]
-  Verdict thresholds (from out-of-fold predictions): [[LOW AND HIGH]]
+Pending completion after training on the supplied data:
+  Grouped-CV ROC-AUC (nested, 95% CI): not generated yet
+  Metadata-only baseline (shortcut check): not generated yet
+  Permutation-test p-value: not generated yet
+  Share of videos in the "uncertain" band: not generated yet
+  Verdict thresholds (from out-of-fold predictions): not generated yet
 
 LIMITATIONS
 -----------
@@ -117,7 +116,7 @@ baseline, job and configuration framework, model registry, test harness, synthet
 generator, and the container files. Done with the supplied data on the day: the data audit,
 features, grouping, model comparison, thresholds, final model and predictions.csv. The git
 history is timestamped and has one branch and tag per step.
-[[CONFIRM WITH THE INSTRUCTOR: is pre-event coding allowed?]]
+Pre-event coding rules are to be confirmed with the instructor.
 
 SCREENSHOTS
 -----------
