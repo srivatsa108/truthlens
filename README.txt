@@ -30,7 +30,7 @@ SETUP (Python 3.12, CPU only)
        data/original_videos  (156 real)     data/fake_reels  (156 AI)
        sample/               (Real/, AI/, labels.csv)
        testdata/             (the 40 unlabeled videos, on the event day)
-   Quote paths that contain spaces.
+   Quote paths that contain spaces. Names may be plain (DATA_ROOT) or prefixed (TRUTHLENS_DATA_ROOT).
 
 RUN
 ---
@@ -38,7 +38,7 @@ Option A, containers (default profile: two services, UI on 127.0.0.1 only):
        make build && make up          then open http://127.0.0.1:8501
 Option B, local processes:
        set -a; source .env; set +a
-       make api        # terminal 1
+       make api        # terminal 1 (port 8000 must be free)
        make ui         # terminal 2, then open http://127.0.0.1:8501
 Type your key in the sidebar. The USER key unlocks Detect and Approach and results.
 The ADMIN key also unlocks Dataset, Train and validate, Batch test, and Models and settings.
@@ -115,7 +115,7 @@ Prepared before the event (generic scaffolding, no supplied data): the UI shell,
 baseline, job and configuration framework, model registry, test harness, synthetic-video test
 generator, and the container files. Done with the supplied data on the day: the data audit,
 features, grouping, model comparison, thresholds, final model and predictions.csv. The git
-history is timestamped and has one branch and tag per step.
+history is timestamped; work is on a single main branch with a tag per milestone.
 Pre-event coding rules are to be confirmed with the instructor.
 
 SCREENSHOTS
