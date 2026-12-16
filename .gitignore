@@ -1,0 +1,19 @@
+# Private data and generated artifacts: never commit
+data/
+sample/
+testdata/
+models/
+features_cache/
+*.mp4
+*.mov
+.env
+# Python / tooling
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.DS_Store
