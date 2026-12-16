@@ -4,7 +4,7 @@ BIN     := $(dir $(PY))
 TEAM    ?= TeamName
 
 .PHONY: help install lint format type test cov audit security build up down pin-digests \
-        api ui docs-check package verify
+        api ui docs-check package verify verify-fast verify-stress verify-accuracy
 
 help:
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/' || true
@@ -62,4 +62,14 @@ docs-check:  ## every number in the docs comes from a generated section; no plac
 package:  ## build $(TEAM).zip and verify it has no videos, .env or secrets
 	$(PY) scripts/package.py --team $(TEAM)
 
-verify: lint type cov docs-check  ## the gate to pass before packaging
+verify:  ## every gate (G1-G5, G8, G10-G12); add WITH_DOCS=1 once real results exist
+	$(PY) scripts/verify.py $(if $(WITH_DOCS),--with-docs,)
+
+verify-fast:  ## G1, G2, G3, G5
+	$(PY) scripts/verify.py --fast
+
+verify-stress:  ## G8: abuse and resource limits
+	$(PY) scripts/verify.py --only G8
+
+verify-accuracy:  ## G10: reproducibility (G9 runs on the real data via the evaluate job)
+	$(PY) scripts/verify.py --only G10

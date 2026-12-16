@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 APP = str(Path(__file__).resolve().parents[1] / "ui" / "app.py")
@@ -23,9 +24,20 @@ def test_key_box_is_a_password_input_and_never_prefilled() -> None:
     assert box.value == ""
 
 
-def test_unreachable_api_gives_a_clean_message() -> None:
+def test_unreachable_api_gives_a_clean_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    import socket
+
+    with socket.socket() as sock:  # find a port that is certainly closed
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    monkeypatch.setenv("TRUTHLENS_API_URL", f"http://127.0.0.1:{port}")
     at = AppTest.from_file(APP, default_timeout=30)
     at.run()
     at.sidebar.text_input[0].set_value("anything").run()
     assert not at.exception
     assert any("Cannot reach" in e.value for e in at.sidebar.error)
+
+
+def test_presentation_page_is_admin_only() -> None:
+    src = Path(APP).read_text()
+    assert "Presentation mode" in src.split("ADMIN_PAGES")[1].split("def main")[0]

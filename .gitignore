@@ -20,3 +20,7 @@ htmlcov/
 work/
 reports/ownvideos*
 *.zip
+reports/logs/
+reports/verify_*.json
+reports/coverage.json
+reports/sbom.json

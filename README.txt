@@ -127,5 +127,6 @@ a Detect result with the Justification Report, and the Batch page after validati
 PACKAGING
 ---------
        make verify && make package TEAM=YourTeamName
+(make verify runs the gates described in docs/VERIFICATION.md; add WITH_DOCS=1 after training.)
 The script refuses to build the ZIP if a video, .env file or secret-like text is present.
 Do not include the supplied videos in the ZIP.

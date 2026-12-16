@@ -56,7 +56,23 @@ def test_lockout_after_repeated_failures(deps: Deps) -> None:
         c.get("/v1/me", headers={"X-API-Key": f"bad{i}"}).status_code for i in range(12)
     ]
     assert codes[0] == 401 and 429 in codes
-    assert c.get("/v1/me", headers=A).status_code == 429  # locked even for a good key
+    # a valid user is still served while an attacker is throttled
+    assert c.get("/v1/me", headers=A).status_code == 200
+    assert c.get("/v1/me", headers={"X-API-Key": "still-wrong"}).status_code == 429
+
+
+def test_weak_or_duplicate_keys_are_rejected_at_startup() -> None:
+    from pydantic import ValidationError
+
+    from truthlens.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(user_key="short", admin_key="a" * 40)
+    with pytest.raises(ValidationError):
+        Settings(user_key="k" * 40, admin_key="k" * 40)
+    assert (
+        Settings(user_key="", admin_key="a" * 40).user_key == ""
+    )  # empty disables the role
 
 
 def test_security_headers_and_no_server_banner(client: TestClient) -> None:
@@ -216,3 +232,16 @@ def test_ui_never_reads_a_key_from_the_environment() -> None:
                 assert not any(
                     w in line.upper() for w in ("KEY", "SECRET", "TOKEN", "PASSWORD")
                 ), line
+
+
+def test_settings_accept_plain_and_prefixed_path_names(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from truthlens.config import Settings
+
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path / "plain data"))  # as in .env.example
+    monkeypatch.setenv("TRUTHLENS_TEST_DIR", str(tmp_path / "prefixed"))
+    s = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert (
+        s.data_root == tmp_path / "plain data" and s.test_dir == tmp_path / "prefixed"
+    )

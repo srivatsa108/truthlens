@@ -38,6 +38,7 @@ REPORT_FILES = {
     "evaluation": "EVALUATION.md",
     "model_selection": "MODEL_SELECTION.md",
     "model_card": "MODEL_CARD.md",
+    "failure_gallery": "FAILURE_GALLERY.md",
     "feature_hypotheses": "FEATURE_HYPOTHESES.md",
     "problem_understanding": "PROBLEM_UNDERSTANDING.md",
 }

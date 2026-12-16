@@ -7,12 +7,17 @@ import os
 import streamlit as st
 
 from ui.api_client import ApiClient, ApiError
-from ui.pages import approach, batch, dataset, detect, models, train
+from ui.pages import approach, batch, dataset, detect, models, present, train
 
 API_URL = os.environ.get("TRUTHLENS_API_URL", "http://127.0.0.1:8000")
 USER_PAGES = {"Detect": detect.render, "Approach and results": approach.render}
-ADMIN_PAGES = {"Dataset": dataset.render, "Train and validate": train.render,
-               "Batch test": batch.render, "Models and settings": models.render}  # fmt: skip
+ADMIN_PAGES = {
+    "Dataset": dataset.render,
+    "Train and validate": train.render,
+    "Batch test": batch.render,
+    "Models and settings": models.render,
+    "Presentation mode": present.render,
+}
 
 
 def main() -> None:

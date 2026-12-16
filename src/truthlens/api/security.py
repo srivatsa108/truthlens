@@ -26,10 +26,12 @@ class AuthGuard:
         self._lock = threading.Lock()
 
     def role_for(self, presented: str | None, client: str) -> Role:
-        now = time.time()
-        with self._lock:
-            if self._locked.get(client, 0) > now:
-                raise TooManyRequests("Too many failed attempts. Try again later.")
+        """Valid keys are always served; failures are counted and throttled.
+
+        Keys are long random strings (length enforced at start-up), so guessing one
+        online is infeasible. Serving valid keys during a lockout keeps one person's
+        typos from locking out everyone who shares the UI container's address.
+        """
         key = (presented or "").encode()
         # Compare against both keys every time so timing does not reveal which matched.
         is_admin = bool(self._admin) and hmac.compare_digest(key, self._admin)
@@ -38,7 +40,10 @@ class AuthGuard:
             return "admin"
         if is_user:
             return "user"
+        now = time.time()
         with self._lock:
+            if self._locked.get(client, 0) > now:
+                raise TooManyRequests("Too many failed attempts. Try again later.")
             recent = [t for t in self._fails.get(client, []) if now - t < WINDOW_S]
             recent.append(now)
             self._fails[client] = recent

@@ -1,0 +1,16 @@
+# Thresholds for scripts/verify.py. Change one only with a written reason in the commit.
+[coverage]
+min_percent = 80
+
+[security]
+bandit_min_severity = "medium"   # medium or high findings fail the gate
+
+[accuracy]
+sanity_floor_auc = 0.60
+max_fold_std = 0.10
+max_ece = 0.10
+uncertain_share_min = 0.10
+uncertain_share_max = 0.40
+
+[batch]
+max_seconds_for_40_videos = 600

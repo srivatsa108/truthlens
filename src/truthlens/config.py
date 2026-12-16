@@ -9,7 +9,15 @@ import tomllib
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from truthlens.errors import ConfigError
@@ -118,25 +126,67 @@ class AppConfig(_Strict):
         return hashlib.sha256(blob).hexdigest()
 
 
+MIN_KEY_LEN = 32
+
+
 class Settings(BaseSettings):
     """Environment-driven settings: roots, secrets, flags. Never read by the UI."""
 
     model_config = SettingsConfigDict(
-        env_prefix="TRUTHLENS_", env_file=".env", extra="ignore"
+        env_prefix="TRUTHLENS_",
+        env_file=".env",
+        extra="ignore",
+        populate_by_name=True,
     )
 
     project_root: Path = Path(".")
-    data_root: Path = Path("data")
-    sample_dir: Path = Path("sample")
-    test_dir: Path = Path("testdata")
-    model_dir: Path = Path("models")
-    cache_dir: Path = Path("features_cache")
-    work_dir: Path = Path("work")
+    data_root: Path = Field(
+        Path("data"),
+        validation_alias=AliasChoices("TRUTHLENS_DATA_ROOT", "DATA_ROOT", "data_root"),
+    )
+    sample_dir: Path = Field(
+        Path("sample"),
+        validation_alias=AliasChoices(
+            "TRUTHLENS_SAMPLE_DIR", "SAMPLE_DIR", "sample_dir"
+        ),
+    )
+    test_dir: Path = Field(
+        Path("testdata"),
+        validation_alias=AliasChoices("TRUTHLENS_TEST_DIR", "TEST_DIR", "test_dir"),
+    )
+    model_dir: Path = Field(
+        Path("models"),
+        validation_alias=AliasChoices(
+            "TRUTHLENS_MODELS_DIR", "MODELS_DIR", "model_dir"
+        ),
+    )
+    cache_dir: Path = Field(
+        Path("features_cache"),
+        validation_alias=AliasChoices("TRUTHLENS_CACHE_DIR", "CACHE_DIR", "cache_dir"),
+    )
+    work_dir: Path = Field(
+        Path("work"),
+        validation_alias=AliasChoices("TRUTHLENS_WORK_DIR", "WORK_DIR", "work_dir"),
+    )
     config_path: Path = Path("config/truthlens.toml")
     user_key: str = ""
     admin_key: str = ""
     model_frozen: bool = False
     cors_origins: list[str] = ["http://127.0.0.1:8501", "http://localhost:8501"]
+
+    @field_validator("user_key", "admin_key")
+    @classmethod
+    def _strong_key(cls, v: str) -> str:
+        """Empty disables the role; anything else must be long enough to be unguessable."""
+        if v and len(v) < MIN_KEY_LEN:
+            raise ValueError(f"API keys must be at least {MIN_KEY_LEN} characters")
+        return v
+
+    @model_validator(mode="after")
+    def _distinct_keys(self) -> Settings:
+        if self.user_key and self.user_key == self.admin_key:
+            raise ValueError("The user and admin keys must differ")
+        return self
 
 
 def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:
