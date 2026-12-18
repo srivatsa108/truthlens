@@ -16,12 +16,12 @@ def _show(r: dict[str, Any]) -> None:
     b.metric("AI videos", c.get("fake", 0))
     d.metric("Quarantined", len(r.get("quarantined", [])))
     if r.get("quarantined"):
-        st.dataframe(pd.DataFrame(r["quarantined"]), use_container_width=True)
+        st.dataframe(pd.DataFrame(r["quarantined"]), width="stretch")
     if "metadata_only" in r:
         st.subheader("Shortcut check: metadata-only model")
         st.dataframe(
             pd.DataFrame(r["metadata_only"]).T.rename_axis("model"),
-            use_container_width=True,
+            width="stretch",
         )
         st.caption(
             "An AUC far above 0.5 means file metadata alone separates the classes: a shortcut, not detection."
@@ -43,7 +43,7 @@ def _show(r: dict[str, Any]) -> None:
                     for k, v in r["summary"].items()
                 }
             ).T,
-            use_container_width=True,
+            width="stretch",
         )
     else:
         st.info(
@@ -53,5 +53,5 @@ def _show(r: dict[str, Any]) -> None:
 
 def render(client: ApiClient) -> None:
     st.header("Dataset")
-    st.dataframe(pd.DataFrame(client.folders()), use_container_width=True)
+    st.dataframe(pd.DataFrame(client.folders()), width="stretch")
     job_panel(client, "audit", "Run data audit", on_done=_show)

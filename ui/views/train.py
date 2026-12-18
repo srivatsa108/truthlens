@@ -17,8 +17,16 @@ def _eda(r: dict[str, Any]) -> None:
         st.subheader("Strongest single features")
         st.dataframe(
             pd.DataFrame(r["eda"]["top"])[["feature", "auc", "d", "direction"]],
-            use_container_width=True,
+            width="stretch",
         )
+
+
+def _saved(result: dict[str, Any]) -> None:
+    st.success(f"Saved {result.get('version')} ({result.get('model')}).")
+
+
+def _show_json(result: dict[str, Any]) -> None:
+    st.json(result)
 
 
 def render(client: ApiClient) -> None:
@@ -34,7 +42,7 @@ def render(client: ApiClient) -> None:
             comp["nested_auc_mean"] = pd.Series(
                 {k: v["auc_mean"] for k, v in s["nested"].items()}
             )
-        st.dataframe(comp.rename_axis("candidate"), use_container_width=True)
+        st.dataframe(comp.rename_axis("candidate"), width="stretch")
         st.caption(s["selection_reason"])
     st.subheader("1. Extract features")
     job_panel(
@@ -45,12 +53,12 @@ def render(client: ApiClient) -> None:
         client,
         "train",
         "Train model",
-        on_done=lambda r: st.success(f"Saved {r.get('version')} ({r.get('model')})."),
+        on_done=_saved,
     )
     st.subheader("3. Statistical rigour")
     job_panel(
         client,
         "evaluate",
         "Run intervals, permutation test, ablation",
-        on_done=lambda r: st.json(r),
+        on_done=_show_json,
     )

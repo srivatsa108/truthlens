@@ -28,7 +28,7 @@ def _done(client: ApiClient) -> Any:
                 f"{len(r['failed'])} file(s) could not be processed and were given the neutral value."
             )
         st.dataframe(
-            pd.DataFrame(r["items"]), use_container_width=True
+            pd.DataFrame(r["items"]), width="stretch"
         )  # rendered as text, never as HTML
         if r["valid"]:
             try:

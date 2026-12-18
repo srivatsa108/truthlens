@@ -72,9 +72,10 @@ class ApiClient:
         return self._call("GET", "/v1/models").json()  # type: ignore[no-any-return]
 
     def verify(self, version: str) -> list[dict[str, Any]]:
-        return self._call(
+        checks: list[dict[str, Any]] = self._call(
             "POST", "/v1/models/verify", json={"version": version}
-        ).json()["checks"]  # type: ignore[no-any-return]
+        ).json()["checks"]
+        return checks
 
     def promote(self, version: str) -> None:
         self._call("POST", "/v1/models/promote", json={"version": version})

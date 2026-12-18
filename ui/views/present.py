@@ -11,6 +11,8 @@ import streamlit as st
 from ui.api_client import ApiClient, ApiError
 from ui.common import DISCLAIMER
 
+STEPS = ["1. Result", "2. Models", "3. Features", "4. Failures", "5. Live demo"]
+
 
 def _fetch(key: str, call: Any) -> tuple[Any, bool]:
     """Return (data, is_stale). A failed call falls back to the last good copy."""
@@ -20,6 +22,68 @@ def _fetch(key: str, call: Any) -> tuple[Any, bool]:
         return data, False
     except ApiError:
         return st.session_state.get(f"lkg_{key}"), True
+
+
+def _result(summary: dict[str, Any]) -> None:
+    m = summary["metrics"]
+    lo, hi = m["nested_auc"]["ci95"]
+    st.markdown(f"## ROC-AUC {m['nested_auc']['point']:.2f}")
+    st.caption(
+        "Nested, grouped cross-validation: every score comes from videos the model never "
+        "saw, and clips from the same source stay together."
+    )
+    a, b, c, d = st.columns(4)
+    a.metric(
+        "ROC-AUC",
+        f"{m['nested_auc']['point']:.3f}",
+        help="1.0 is perfect, 0.5 is a coin flip.",
+    )
+    b.metric(
+        "95% interval", f"{lo:.2f} to {hi:.2f}", help="Bootstrap, resampled by group."
+    )
+    c.metric(
+        "Brier score", f"{m['brier']:.3f}", help="Probability quality. Lower is better."
+    )
+    d.metric(
+        "Share uncertain",
+        f"{m['share_uncertain']:.0%}",
+        help="Videos we decline to call.",
+    )
+    st.info(
+        "A wide interval means the dataset is small. We report it instead of hiding it."
+    )
+
+
+def _models(summary: dict[str, Any]) -> None:
+    comp = pd.DataFrame(summary["comparison"]).T[["auc_mean", "auc_std"]]
+    chosen = summary["model_name"]
+    st.markdown(f"## We chose **{chosen}**")
+    st.bar_chart(comp["auc_mean"], horizontal=True)
+    st.dataframe(comp.rename_axis("candidate"), width="stretch")
+    st.caption(summary["selection_reason"])
+
+
+def _features(evaluation: dict[str, Any] | None) -> None:
+    st.markdown("## Which features matter")
+    figs = (evaluation or {}).get("figures", {})
+    if "ablation.png" in figs:
+        st.image(base64.b64decode(figs["ablation.png"]), width=640)
+        st.caption(
+            "Removing a family of features and re-scoring shows what the model relies on."
+        )
+    else:
+        st.info("Run the evaluate job to produce the ablation chart.")
+
+
+def _failures(gallery: dict[str, Any] | None) -> None:
+    st.markdown("## Where it fails")
+    st.markdown((gallery or {}).get("markdown", "Not generated yet."))
+
+
+def _demo() -> None:
+    st.markdown("## Live demo")
+    st.write("Open the **Detect** page and upload a clip.")
+    st.warning("Use a synthetic or public clip on stage, never a private one.")
 
 
 def render(client: ApiClient) -> None:
@@ -33,33 +97,15 @@ def render(client: ApiClient) -> None:
     if not summary or not summary.get("available"):
         st.info("No trained model yet. Train one from the Train and validate page.")
         return
-    st.subheader("1. The result, honestly")
-    m = summary["metrics"]
-    a, b, c = st.columns(3)
-    a.metric(
-        "Nested grouped-CV ROC-AUC",
-        f"{m['nested_auc']['point']:.3f}",
-        help="Out-of-fold, group-aware.",
-    )
-    b.metric(
-        "95% interval",
-        f"{m['nested_auc']['ci95'][0]:.2f} to {m['nested_auc']['ci95'][1]:.2f}",
-    )
-    c.metric("Share uncertain", f"{m['share_uncertain']:.0%}")
-    st.subheader("2. Model comparison")
-    comp = pd.DataFrame(summary["comparison"]).T[["auc_mean", "auc_std"]]
-    st.bar_chart(comp["auc_mean"])
-    st.dataframe(comp.rename_axis("candidate"), use_container_width=True)
-    st.caption(summary["selection_reason"])
-    st.subheader("3. Which features matter (ablation)")
-    figs = (evaluation or {}).get("figures", {})
-    if "ablation.png" in figs:
-        st.image(base64.b64decode(figs["ablation.png"]), width=480)
+    step = st.segmented_control("Section", STEPS, default=STEPS[0], key="present_step")
+    st.divider()
+    if step == STEPS[1]:
+        _models(summary)
+    elif step == STEPS[2]:
+        _features(evaluation)
+    elif step == STEPS[3]:
+        _failures(gallery)
+    elif step == STEPS[4]:
+        _demo()
     else:
-        st.info("Run the evaluate job to produce the ablation chart.")
-    st.subheader("4. Where it fails")
-    st.markdown((gallery or {}).get("markdown", "Not generated yet."))
-    st.subheader("5. Live demo")
-    st.write(
-        "Open the Detect page and upload a clip. Use a synthetic or public clip on stage, never a private one."
-    )
+        _result(summary)
