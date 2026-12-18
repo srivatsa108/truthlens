@@ -46,9 +46,15 @@ make ui                      # terminal 2, open http://127.0.0.1:8501
 If port 8000 is already used by something else, `make api` will fail to bind; stop that process first.
 There is no command-line interface: every function is a page in the UI.
 
+The API reads `.env` once, when it starts, from the folder it is started in (run it from the
+repository root). After you edit `.env`, restart the API. A key set as an environment variable
+overrides the one in `.env`, so do not pass keys on the command line.
+
 ## Using it
 
-Type a key in the sidebar (it is kept in the browser session only).
+Type a key in the sidebar (it is kept in the browser session only). Paste it from `.env` without
+quotes or spaces. After a correct key the sidebar says "Signed in as user" (or "admin") and shows
+the active model. Switch between light and dark in the app menu (top right, then Settings).
 
 - **USER key:** Detect, Approach, and viewing results.
 - **ADMIN key:** also Dataset, Train and validate, Batch test, Models and settings.
@@ -66,6 +72,19 @@ validator passes.
 
 Optional: the robustness job (re-encode, resize, crop, blur, noise) is started with
 `POST /v1/jobs/robustness` and the admin key.
+
+## Troubleshooting
+
+| What you see | Cause and fix |
+|---|---|
+| "A valid API key is required." | The key does not match what the running API loaded. Copy it again from `.env`, then restart the API (it reads `.env` only at start-up, and an exported `TRUTHLENS_USER_KEY` overrides the file). |
+| "Cannot reach the TruthLens service." | The API is not running. Start it with `make api`. |
+| "No trained model is available yet." | Nothing has been trained. Sign in with the admin key, then Dataset, then Train and validate. |
+| `ImportError` or other errors after editing code | The UI keeps old modules in memory. Stop it and run `make ui` again. |
+| Browser offers a "strong password" | The key field is a password box. Dismiss it and choose Never when asked to save. |
+| Dataset page finds 0 videos | `DATA_ROOT` in `.env` does not contain `original_videos/` and `fake_reels/`. |
+
+Run the API from the repository root, and give the keys at least 32 characters.
 
 ## Development
 

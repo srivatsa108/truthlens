@@ -1,0 +1,15 @@
+# Local UI settings. Light and dark themes are switchable from the app menu (top right).
+[browser]
+gatherUsageStats = false
+
+[theme.light]
+primaryColor = "#4f46e5"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f3f8"
+textColor = "#1b1f2a"
+
+[theme.dark]
+primaryColor = "#818cf8"
+backgroundColor = "#12141a"
+secondaryBackgroundColor = "#1c2029"
+textColor = "#e8eaf0"
