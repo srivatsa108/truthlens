@@ -16,7 +16,7 @@ HOW_IT_WORKS = [
     ),
     (
         "2. Analyse",
-        "We sample 16 frames across the clip (global view + aspect-preserving detail crops) and score them with a frozen EfficientNet-B0 encoder.",
+        "We sample 16 frames across the clip (global view + aspect-preserving detail crops) and score them with frozen EfficientNet-B0 and ViT-B/16 encoders.",
     ),
     (
         "3. Read the verdict",

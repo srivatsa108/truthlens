@@ -10,7 +10,7 @@ WHAT IT DOES
 ------------
 TruthLens takes a short video and returns:
   * p_fake: the estimated probability (0 to 1) that it is AI-generated,
-  * a verdict: likely real, uncertain, or likely AI,
+  * a verdict: Real, Uncertain, or AI generated,
   * a Justification Report: the evidence for the verdict, the evidence against it,
     where the video sits against the training data, reliability checks, and why this
     model was chosen.
@@ -60,74 +60,74 @@ only after the built-in validator passes (names, duplicates, row count, range).
 
 TOOLS USED
 ----------
-Python 3.12, PyTorch, torchvision (frozen EfficientNet-B0 ImageNet weights, SHA-256 verified),
-OpenCV (headless), NumPy, SciPy, scikit-learn, SHAP, Grad-CAM (custom PyTorch), FastAPI,
-Streamlit, Altair, openpyxl, ffmpeg, Docker, ruff, mypy, pytest.
-Exact versions: requirements.txt (with hashes).
+Python 3.12, PyTorch and torchvision (frozen EfficientNet-B0 and ViT-B/16 ImageNet weights,
+SHA-256 verified), OpenCV (headless), NumPy, SciPy, scikit-learn (StandardScaler, logistic
+regression, Platt calibration), SHAP, Grad-CAM (custom PyTorch), FastAPI, Streamlit, Altair,
+openpyxl, ffmpeg and ffprobe, Docker, ruff, mypy, pytest. Exact versions: requirements.txt.
 AI coding assistants (Claude Code, Antigravity) were used to write, review and verify code and
 documents; the team owns and can explain every design decision (see docs/TEACHBACK.md).
-Pretrained ImageNet backbone (EfficientNet-B0) is used strictly as a frozen feature extractor;
-the final classifier head, calibration, novelty check and Grad-CAM explanation layer are trained
-and built by our team using ONLY the supplied 312 training videos (zero external video datasets).
+The pretrained backbones are used only as frozen feature extractors. The classifier head,
+calibration, novelty check, thresholds and Grad-CAM layer are trained and built by us using ONLY
+the supplied 312 training videos (no external video data).
 
 APPROACH
 --------
-1. Data audit: 312 videos (156 real across 4 recordings, 156 AI across ~13 accounts),
-   0 quarantined, 1 near-duplicate AI pair merged into one group, 6 sample clips confirmed
-   identical to training clips.
-2. Shortcut check: metadata-only model gets ~0.71 AUC — file metadata is excluded from the
-   primary model and kept only as an ablation/shortcut check.
-3. Honest split design (never random!):
-   * Fixed held-out test sources: TEST_SOURCES (80 videos: standup_harshgujral, alvaya, thomas),
-     never trained or tuned on.
-   * 4-fold leave-one-real-source-out rotation across all 312 videos (no source straddles folds).
-4. Model comparison (identical splits & held-out evaluation):
-   * Classical hand-crafted baselines (32 content features: temporal, frequency, noise, colour,
-     compression): Logistic, Decision Tree, Random Forest, Gradient Boosting, MLP.
-   * CNN v1: from-scratch FrameCNN (16 frames, 160 px).
-   * CNN v2a / v2b: frozen EfficientNet-B0 + mean-pool logistic / small GRU head.
-   * CNN v3: frame-wise L2 norm + source-balanced sample weights + inner source-grouped CV
-     regularisation (alpha) + monotonic Platt calibration.
-   * CNN v4: aspect-preserving 2-crop 224 px EfficientNet-B0 embeddings.
-   * Shipped v0003 (multiscale): concatenates 160 px global + 2-crop 224 px frozen EfficientNet-B0
-     embeddings with the v3 recipe and a fixed cross-source novelty threshold (p5 = 0.440).
-5. Explainability:
-   * Exact Grad-CAM overlays on EfficientNet-B0's final conv block weighted by our trained
-     logistic head (warm/red regions pull toward the frame's predicted class).
-   * Per-frame AI probability timeline (16 frames), bootstrap uncertainty band, cross-source
-     novelty warning, and clean HTML / Excel exports.
+1. Data audit: 312 videos (156 real, 156 AI), 0 quarantined, no exact duplicate files and none
+   shared across the two folders. Labels come from the folder names only. We could not verify
+   them independently (see LIMITATIONS).
+2. Shortcut check: a metadata-only model reaches about 0.71 AUC, so file metadata is excluded
+   from the main model and kept only as a check.
+3. Honest split (never random): fixed held-out sources (standup_harshgujral real; alvaya and
+   thomas AI) = 80 videos (26%) never trained on; the other 232 (74%) train the model.
+   A 4-fold leave-one-real-source-out rotation over all 312 videos checks that no source
+   straddles train and test.
+4. Model comparison on the same splits. Rotation AUC: hand-crafted features + random forest
+   0.864; small CNN from scratch 0.803; EfficientNet + GRU 0.749; fusions 0.79 to 0.86; frozen
+   encoders with format normalisation 0.943; 32 frames + flip 0.949; head crop alone 0.934.
+   Rule: a new model replaces the shipped one only if it beats it on rotation AUC mean AND on
+   held-out accuracy. A ConvNeXt variant (0.9785) failed that rule and was rejected.
+5. Shipped model v0004: 16 evenly spaced frames; frozen EfficientNet-B0 (160 px global view and
+   two 224 px crops, L2-normalised) plus frozen ViT-B/16, pooled over frames; source-balanced
+   logistic regression; Platt calibration; p_fake clipped to [0.02, 0.98].
+6. Verdict: p < 0.35 Real, p > 0.65 AI generated, otherwise Uncertain. A clip that looks unlike
+   the training data (novelty below 0.44) is always called Uncertain.
+7. Explainability: Grad-CAM overlays, per-frame AI probability timeline, uncertainty band,
+   per-block contribution to the score, video and sampling details (frame rate, frames used,
+   timestamps), six reliability checks, and a plain-language "why this result".
 
-RESULTS (same 80 held-out videos & 4-fold leave-one-real-source-out rotation)
-----------------------------------------------------------------------------
-  Model                                 | Held-out 80 AUC | Rotation AUC (mean ± std) | Notes
-  Metadata only (shortcut check)        | --              | 0.71 (audit)              | excluded from main model
-  Hand-crafted · Logistic               | 0.981           | 0.941 ± 0.079             | high variance across sources
-  Hand-crafted · Random Forest          | 0.439           | 0.910 ± 0.091             | overfits recording style
-  Hand-crafted · Gradient Boosting      | 0.254           | 0.846 ± 0.200             | fails on unseen source
-  Hand-crafted · Decision Tree          | 0.500           | 0.820 ± 0.191             | unstable
-  CNN v1 (from scratch FrameCNN)        | 0.781           | 0.803 ± 0.086             | memorises 232 clips
-  CNN v2b (EfficientNet-B0 + GRU)       | 0.711           | 0.749 ± 0.158             | sequence head overfits
-  CNN v2a (EffNet-B0, C=0.01, uncal)    | 0.992           | 0.937 ± 0.041             | Acc@0.5 only 0.512 (shift)
-  CNN v3 (L2 + src-bal + Platt, v0001)  | 0.993           | 0.958 ± 0.028             | Acc@0.5 0.738, OOF Acc 0.869
-  CNN v4 (2-crop 224 px)                | 0.994           | 0.955 ± 0.027             | Acc@0.5 0.938 (0.960 w/ L2)
-  Shipped v0003 (160+2crop224, v5)      | 1.000           | 0.970 ± 0.024             | Acc@0.5 0.875, OOF Acc 0.885, Brier 0.090
+RESULTS
+-------
+Model v0004 (numbers from models/current manifest, trained on the 232 training videos):
+  Rotation AUC (4 folds), mean +/- std     0.976 +/- 0.022  (folds 1.00, 0.984, 0.941, 0.977)
+  Held-out 80 videos: AUC / accuracy       1.000 / 0.925   (Brier 0.073)
+  Out-of-fold accuracy (312 videos)        0.897           (Brier 0.087)
+  Pooled out-of-fold AUC                   0.949, 95% interval 0.838 to 0.999
+  Share of videos called Uncertain         14.1%
+Note: 0.976 is the mean of the per-fold AUCs, 0.949 is one AUC over all pooled out-of-fold
+scores. Both are real, they measure slightly different things.
 
-  Robustness stress test (v3 head on 80 held-out videos):
-    grayscale: AUC 0.997 (not a colour shortcut)   darker/brighter: 0.995 / 0.988
-    hflip_tta: AUC 0.996                           crop 85%: 0.992 (not a border shortcut)
-    jpeg q50/q25: 0.948 / 0.894                    blur 1.0 / 2.0: 0.899 / 0.483 (detail-driven)
+Test clips (40 unlabelled videos, scored once): 29 AI generated, 8 Uncertain, 3 Real
+(p_fake from 0.189 to 0.980). The true labels are not known to us, so we report no accuracy
+for them. Files: predictions.csv (submission), predictions_with_verdict.csv and
+testdata_predictions.xlsx (with verdicts). The same table is on the Results page.
 
-  Model registry: versions v0001 (v3), v0002 (multiscale), v0003 (multiscale + cross-source
-  novelty cut 0.440, current). All verified with SHA-256 on every load; skops format, no pickle.
+Robustness stress test (earlier model, 80 held-out videos): grayscale AUC 0.997, darker or
+brighter 0.995 / 0.988, crop 85% 0.992, JPEG q50 / q25 0.948 / 0.894, blur 1.0 / 2.0
+0.899 / 0.483. Colour and borders are not shortcuts; heavy blur removes the signal.
 
 LIMITATIONS
 -----------
-The supplied real training class contains only 4 recordings (3 seated podcasts + 1 standup show)
-versus ~13 AI accounts. As a result, everyday real-world videos outside those scenes (outdoor,
-phone vlogs, street, webcam) can still look unfamiliar and shift toward AI; the honest long-term
-fix is adding diverse real-world recordings. Heavy blur (sigma 2.0) collapses the signal to
-chance (0.483), proving reliance on fine visual detail. New unseen generators and heavy social
-re-encoding can also shift scores. Probabilities are estimates, not proof.
+* Few real sources: the real class has only 4 recordings (3 seated podcasts, 1 standup show)
+  against about 13 AI accounts. Everyday real videos (outdoor, phone, street, webcam) can look
+  unfamiliar and be pushed toward AI or Uncertain. More varied real videos are the real fix.
+* Labels unverified: they come from the folder names. A check found 8 of 312 clips, all AI
+  labelled and from one account, that the model scores as strongly real. They may be mislabelled
+  or genuinely hard.
+* Source shift: accuracy drops on a recording source the model has not seen (rotation folds
+  range from 0.941 to 1.00 AUC); the held-out 80 videos come from only 3 sources.
+* Heavy blur (AUC 0.483) and strong re-encoding can shift scores; unseen AI generators may too.
+* The 40 test clips are unlabelled, so test accuracy is unknown. Probabilities are estimates,
+  not proof. Everything runs on CPU, so a long video takes some seconds.
 
 SECURITY
 --------

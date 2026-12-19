@@ -1,7 +1,7 @@
 # TruthLens: Real or AI? Detecting synthetic videos
 
 TruthLens estimates `p_fake` (0 = real, 1 = AI-generated) for a short video, gives a verdict
-(likely real / uncertain / likely AI) and explains the evidence. It is an estimate, not proof.
+(Real / Uncertain / AI generated) and explains the evidence. It is an estimate, not proof.
 Everything runs offline on your machine; no video, frame or feature leaves it.
 
 The full submission readme (approach, results, limitations, security) is `README.txt`.

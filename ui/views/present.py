@@ -57,12 +57,18 @@ def _result(summary: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
     b.metric(
         "95% interval", f"{lo:.2f} to {hi:.2f}", help="Bootstrap, resampled by group."
     )
+    brier = m.get("oof_brier", m.get("brier"))
     c.metric(
-        "Brier score", f"{m['brier']:.3f}", help="Probability quality. Lower is better."
+        "Brier score",
+        f"{brier:.3f}" if brier is not None else "n/a",
+        help="Probability quality. Lower is better.",
+    )
+    share = m.get(
+        "share_uncertain", summary.get("thresholds", {}).get("share_uncertain")
     )
     d.metric(
         "Share uncertain",
-        f"{m['share_uncertain']:.0%}",
+        f"{share:.0%}" if share is not None else "n/a",
         help="Videos we decline to call.",
     )
     st.info(
