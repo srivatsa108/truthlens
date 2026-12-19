@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 from typing import Any
 
+import pandas as pd
 import streamlit as st
 
 from ui.api_client import ApiClient, ApiError
@@ -15,11 +16,11 @@ HOW_IT_WORKS = [
     ),
     (
         "2. Analyse",
-        "We sample frames and short windows, then measure motion, noise, texture, colour and compression traces.",
+        "We sample 16 frames across the clip (global view + aspect-preserving detail crops) and score them with a frozen EfficientNet-B0 encoder.",
     ),
     (
         "3. Read the verdict",
-        "You get a probability, an uncertainty band and the evidence for and against.",
+        "You get a calibrated verdict, uncertainty band, frame-by-frame timeline, and an out-of-domain reliability check.",
     ),
 ]
 
@@ -29,6 +30,24 @@ def _bullets(items: list[dict[str, Any]], empty: str) -> None:
         st.markdown(f"- {e['sentence']}")
     if not items:
         st.caption(empty)
+
+
+def _timeline(j: dict[str, Any]) -> None:
+    """Per-frame AI score across the clip: what the model saw, frame by frame."""
+    scores = j["frame_scores"]
+    st.subheader("Frame-by-frame AI score")
+    st.caption(
+        "Each sampled frame is scored on its own. Above 0.5 leans AI, below leans real. "
+        "The verdict uses all frames together."
+    )
+    st.line_chart(
+        pd.DataFrame(
+            {"AI score": scores, "0.5 line": [0.5] * len(scores)},
+            index=pd.RangeIndex(1, len(scores) + 1, name="frame"),
+        ),
+        height=220,
+    )
+    st.info(j["counterfactual"])
 
 
 def _reliability(j: dict[str, Any]) -> None:
@@ -59,9 +78,22 @@ def _frames(j: dict[str, Any]) -> None:
     if not frames:
         st.caption("No frames were highlighted.")
         return
+    has_cam = any(f.get("cam_thumb") for f in frames)
+    if has_cam:
+        st.caption(
+            "**Grad-CAM visual explanation:** warm/red regions had the strongest pull "
+            "toward that frame's predicted class (AI or real)."
+        )
     cols = st.columns(min(4, len(frames)))
     for i, f in enumerate(frames):
-        cols[i % len(cols)].image(base64.b64decode(f["thumb"]), caption=f["reason"])
+        col = cols[i % len(cols)]
+        col.image(base64.b64decode(f["thumb"]), caption=f["reason"], width="stretch")
+        if f.get("cam_thumb"):
+            col.image(
+                base64.b64decode(f["cam_thumb"]),
+                caption=f"Frame {f['index'] + 1} · Grad-CAM",
+                width="stretch",
+            )
 
 
 def _show(res: dict[str, Any]) -> None:
@@ -69,34 +101,42 @@ def _show(res: dict[str, Any]) -> None:
     lo, hi = res["confidence_band"]
     first = (j["evidence_for"] or [{"sentence": ""}])[0]["sentence"]
     verdict_card(res["verdict"], res["p_fake"], (lo, hi), f"Band {lo:.0%} to {hi:.0%}.")
+    if j["reliability"]["outside_training"]:
+        st.warning(j["reliability"]["novelty_note"])
+    for qw in j["reliability"]["quality_warnings"]:
+        st.warning(qw)
     if first:
         st.markdown(f"**Main reason:** {first}")
-    st.caption(f"{j['band_note']} {DISCLAIMER}")
-    why, rel, model, frames = st.tabs(
-        ["Why this verdict", "How reliable", "Why this model", "Frames"]
-    )
-    with why:
-        left, right = st.columns(2)
-        with left:
-            st.subheader("Supports the verdict")
-            _bullets(j["evidence_for"], "Nothing notable.")
-        with right:
-            st.subheader("Argues against it")
-            _bullets(j["counter_evidence"], "Nothing notable.")
-        st.info(j["counterfactual"])
-    with rel:
-        _reliability(j)
-    with model:
-        _model(j)
-    with frames:
+    elif j.get("counterfactual"):
+        st.markdown(f"**Summary:** {j['counterfactual']}")
+    st.caption(DISCLAIMER)
+    if j.get("frames"):
         _frames(j)
-    st.download_button(
-        "Download report (HTML)",
-        res["report_html"],
-        "truthlens_report.html",
-        "text/html",
-        type="primary",
-    )
+    with st.expander("Technical details (timeline, reliability, model stats & report)"):
+        why, rel, model = st.tabs(["Frame timeline", "How reliable", "Model card"])
+        with why:
+            if j.get("frame_scores"):
+                _timeline(j)
+            else:
+                left, right = st.columns(2)
+                with left:
+                    st.subheader("Supports the verdict")
+                    _bullets(j["evidence_for"], "Nothing notable.")
+                with right:
+                    st.subheader("Argues against it")
+                    _bullets(j["counter_evidence"], "Nothing notable.")
+                st.info(j["counterfactual"])
+        with rel:
+            _reliability(j)
+        with model:
+            _model(j)
+        st.caption(j["band_note"])
+        st.download_button(
+            "Download report (HTML)",
+            res["report_html"],
+            "truthlens_report.html",
+            "text/html",
+        )
 
 
 def _how_it_works() -> None:

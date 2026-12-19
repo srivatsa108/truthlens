@@ -1,0 +1,79 @@
+{
+  "model": "v0003 (efficientnet_b0 multiscale 160px + 2-crop 224px, train=232, test=80)",
+  "baseline": "clean",
+  "elapsed_s": 669.2,
+  "perturbations": {
+    "clean": {
+      "auc": 1.0,
+      "delta_auc": 0.0,
+      "acc": 0.875,
+      "delta_acc": 0.0,
+      "brier": 0.0931,
+      "logloss": 0.297,
+      "real_mean": 0.4,
+      "ai_mean": 0.9529,
+      "mean_abs_dp": 0.0,
+      "verdict_flip_pct": 0.0
+    },
+    "low_bitrate": {
+      "auc": 0.9581,
+      "delta_auc": -0.0419,
+      "acc": 0.9125,
+      "delta_acc": 0.0375,
+      "brier": 0.0888,
+      "logloss": 0.3084,
+      "real_mean": 0.2319,
+      "ai_mean": 0.764,
+      "mean_abs_dp": 0.1785,
+      "verdict_flip_pct": 18.75
+    },
+    "resize_360p": {
+      "auc": 0.9981,
+      "delta_auc": -0.0019,
+      "acc": 0.925,
+      "delta_acc": 0.05,
+      "brier": 0.0742,
+      "logloss": 0.2639,
+      "real_mean": 0.338,
+      "ai_mean": 0.9181,
+      "mean_abs_dp": 0.0484,
+      "verdict_flip_pct": 5.0
+    },
+    "crop_85pct": {
+      "auc": 0.9994,
+      "delta_auc": -0.0006,
+      "acc": 0.9625,
+      "delta_acc": 0.0875,
+      "brier": 0.0366,
+      "logloss": 0.163,
+      "real_mean": 0.127,
+      "ai_mean": 0.856,
+      "mean_abs_dp": 0.185,
+      "verdict_flip_pct": 16.25
+    },
+    "grayscale": {
+      "auc": 1.0,
+      "delta_auc": 0.0,
+      "acc": 0.9625,
+      "delta_acc": 0.0875,
+      "brier": 0.0483,
+      "logloss": 0.1916,
+      "real_mean": 0.2833,
+      "ai_mean": 0.9679,
+      "mean_abs_dp": 0.0724,
+      "verdict_flip_pct": 11.25
+    },
+    "hflip": {
+      "auc": 0.9994,
+      "delta_auc": -0.0006,
+      "acc": 0.9125,
+      "delta_acc": 0.0375,
+      "brier": 0.0796,
+      "logloss": 0.2669,
+      "real_mean": 0.3608,
+      "ai_mean": 0.9501,
+      "mean_abs_dp": 0.0285,
+      "verdict_flip_pct": 3.75
+    }
+  }
+}
