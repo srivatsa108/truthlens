@@ -83,6 +83,11 @@ class JustificationReport(BaseModel):
     model_level: ModelLevel
     frames: list[FrameItem]
     frame_scores: list[float] = []  # per-frame AI score timeline (CNN model)
+    video_info: dict[str, Any] = {}  # container facts: fps, duration, size, codec
+    sampling: dict[str, Any] = {}  # how the frames were sampled
+    verification: list[dict[str, Any]] = []  # checks run on this clip: name, ok, detail
+    reasoning: list[str] = []  # plain-language reasons for this result
+    contributions: dict[str, float] = {}  # signed push toward AI per input block
     disclaimer: str = DISCLAIMER
 
 

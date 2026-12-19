@@ -81,7 +81,9 @@ Rotation AUC is mean ± std over the 4 leave-one-real-source-out folds. Held-out
 | Swin-T alone | 0.997 | 0.950 | 0.922 ± 0.061 | Rejected |
 | ViT-B/16 alone | 0.993 | 0.950 | 0.969 ± 0.028 | Rejected alone |
 | **v0004: EfficientNet-B0 multiscale + ViT-B/16 (shipped)** | **1.000** | **0.925** | **0.976 ± 0.022** | Passed rule 6 over v0003 (weakest fold 0.941 vs 0.940) |
-| Face-region features | n/a | n/a | n/a | Not run: the OpenCV build here has no Haar cascade |
+| Head-and-shoulders crop alone (upper-centre of each frame) | 0.914 | 0.725 | 0.934 ± 0.048 | Rejected alone, but 0.93 AUC from the head region alone shows the signal is not only props or captions |
+| v0004 + head crop (concat) | 0.998 | 0.912 | 0.960 ± 0.032 | Rejected: no gain over v0004 |
+| v0004 + wider upper crop (concat) | 0.999 | 0.912 | 0.976 ± 0.026 | Rejected: ties on AUC, lower held-out accuracy and weakest fold |
 
 Stress test of v0003 (80 held-out videos): AUC stays at 0.958 or above after low bitrate, 360p, 85% centre crop, greyscale and flip (greyscale 1.000), so it does not rely on colour or on file format. Scores do shift: 4 to 19% of verdicts flip under these changes, so the fixed 0.5 cut-off is the weak point, not the ranking.
 

@@ -98,6 +98,74 @@ def _frames(j: dict[str, Any]) -> None:
             )
 
 
+def _analysis(j: dict[str, Any]) -> None:
+    """Video facts, sampling, checks and the reasons, grouped in tabs."""
+    info, samp = j.get("video_info") or {}, j.get("sampling") or {}
+    checks, why = j.get("verification") or [], j.get("reasoning") or []
+    contrib = j.get("contributions") or {}
+    if not (info or checks or why):
+        return
+    st.subheader("Video analysis")
+    t_why, t_vid, t_chk = st.tabs(
+        ["Why this result", "Video and sampling", "Checks run"]
+    )
+    with t_why:
+        for line in why:
+            st.markdown(f"- {line}")
+        if contrib:
+            st.caption(
+                "How each part of the model pushed the score. Positive is toward AI, "
+                "negative toward real. The bars add up to the final log-odds "
+                "(before the 2% to 98% limit)."
+            )
+            st.bar_chart(
+                pd.DataFrame({"push toward AI": contrib}), horizontal=True, height=220
+            )
+    with t_vid:
+        if info:
+            a, b, c, d = st.columns(4)
+            a.metric("Duration", f"{info.get('duration_s', 0):.1f} s")
+            b.metric("Frame rate", f"{info.get('fps', 0):.1f} fps")
+            c.metric("Resolution", f"{info.get('width', 0)}x{info.get('height', 0)}")
+            d.metric(
+                "Total frames", f"{samp.get('frames_total', info.get('n_frames', '?'))}"
+            )
+            e, f, g, h = st.columns(4)
+            e.metric("Frames sampled", f"{samp.get('frames_sampled', 0)}")
+            rate = samp.get("sampling_rate_hz")
+            f.metric("Sampling rate", f"{rate:.2f} per s" if rate else "n/a")
+            g.metric("Spacing", f"every {samp.get('every_nth_frame', '?')} frames")
+            h.metric("Share of frames", f"{samp.get('share_of_frames', 0):.1%}")
+            st.caption(
+                f"Frames are spread evenly over the whole clip. Codec {info.get('codec', '?')}, "
+                f"{info.get('bitrate', 0) / 1000:.0f} kbit/s, "
+                f"{'with' if info.get('n_audio_streams') else 'no'} audio "
+                "(audio is not used by the model)."
+            )
+            if samp.get("timestamps_s"):
+                st.caption(
+                    "Sampled at (seconds): "
+                    + ", ".join(f"{t:g}" for t in samp["timestamps_s"])
+                )
+        else:
+            st.info("No video details for this model.")
+    with t_chk:
+        if checks:
+            ok = sum(1 for c in checks if c["ok"])
+            st.caption(f"{ok} of {len(checks)} checks passed.")
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "Status": ["OK" if c["ok"] else "CHECK" for c in checks],
+                        "Check": [c["check"] for c in checks],
+                        "Detail": [c["detail"] for c in checks],
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+
+
 def _show(res: dict[str, Any]) -> None:
     j = res["justification"]
     lo, hi = res["confidence_band"]
@@ -112,6 +180,7 @@ def _show(res: dict[str, Any]) -> None:
     elif j.get("counterfactual"):
         st.markdown(f"**Summary:** {j['counterfactual']}")
     st.caption(DISCLAIMER)
+    _analysis(j)
     if j.get("frames"):
         _frames(j)
     with st.expander("Technical details (timeline, reliability, model stats & report)"):

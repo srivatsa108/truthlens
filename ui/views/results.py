@@ -144,6 +144,36 @@ def _table(branch: dict[str, dict[str, Any]]) -> pd.DataFrame:
     )
 
 
+def _test_predictions() -> None:
+    """Download the scored test clips (made once, with the final model)."""
+    root = REPORTS.parent
+    xlsx, csv_path = root / "testdata_predictions.xlsx", root / "predictions.csv"
+    if not (xlsx.exists() or csv_path.exists()):
+        return
+    with st.expander("Test clip predictions (download)"):
+        st.caption(
+            "The 40 unlabelled test clips, scored once with the final model. "
+            "Verdict zones: likely AI at 0.65 or above, likely real at 0.35 or below, "
+            "uncertain in between. Accuracy on these clips is not known."
+        )
+        left, right = st.columns(2)
+        if xlsx.exists():
+            left.download_button(
+                "Download Excel (.xlsx)",
+                xlsx.read_bytes(),
+                "testdata_predictions.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        if csv_path.exists():
+            right.download_button(
+                "Download predictions.csv",
+                csv_path.read_bytes(),
+                "predictions.csv",
+                "text/csv",
+            )
+            st.dataframe(pd.read_csv(csv_path), hide_index=True, width="stretch")
+
+
 def render(client: object | None = None) -> None:
     st.subheader("Results dashboard")
     st.caption(
@@ -161,6 +191,7 @@ def render(client: object | None = None) -> None:
     c1.metric("Best rotation AUC", f"{best['Rotation mean']:.3f}", str(best["Model"]))
     c2.metric("Experiments compared", len(df))
     c3.metric("Best held-out AUC", f"{df['Held-out AUC'].max():.3f}")
+    _test_predictions()
 
     tab_a, tab_b, tab_c, tab_d, tab_e, tab_f = st.tabs(
         [

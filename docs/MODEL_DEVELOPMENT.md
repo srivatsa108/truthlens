@@ -101,6 +101,7 @@ A logistic regression takes the out-of-fold scores of the branches as inputs and
   | C: pretrained EfficientNet-B0 + ViT-B/16, logistic head (shipped, v0004) | 1.000 | 0.976 ± 0.022 |
   | Fusion of hand-crafted + CNN | 0.963 | 0.793 ± 0.171 (rejected) |
 - Stress test (shipped-recipe model, 80 held-out videos): AUC stays at 0.958 or above after low bitrate, 360p, centre crop, greyscale and flip, so the model does not depend on colour or file format. Verdicts do move (4 to 19% flip), so the fixed 0.5 cut-off is the weak point.
+- Head-and-shoulders crop (to reduce the effect of props and captions): alone it reaches rotation AUC 0.934, so the model's signal is not only the scene, but adding it to the shipped model does not help (concat 0.960 to 0.976 against 0.976, held-out accuracy 0.912 against 0.925). Not adopted.
 - A rule that held back "likely AI" for dark or captioned clips was tested and rejected: it would have turned 79 of 135 correct AI verdicts into "uncertain" and fixed 1 of 6 wrong ones. Those clips now only get a warning.
 - Results are also exported to Excel (Batch and Train pages, three sheets: Summary, Model comparison, Predictions).
 

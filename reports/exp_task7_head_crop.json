@@ -1,0 +1,149 @@
+{
+ "v0004_ref": {
+  "heldout_auc": 1.0,
+  "heldout_acc": 0.925,
+  "rotation_aucs": [
+   1.0,
+   0.9841,
+   0.941,
+   0.977
+  ],
+  "rotation_mean": 0.9755,
+  "rotation_std": 0.0216,
+  "rotation_accs": [
+   1.0,
+   0.8684,
+   0.8228,
+   0.8974
+  ],
+  "oof_brier": 0.0867,
+  "notes": "v0004 shipped",
+  "verdict": "BASELINE"
+ },
+ "head_crop_alone": {
+  "heldout_auc": 0.9138,
+  "heldout_acc": 0.725,
+  "rotation_aucs": [
+   0.9699,
+   0.9896,
+   0.8712,
+   0.9072
+  ],
+  "rotation_mean": 0.9345,
+  "rotation_std": 0.0476,
+  "rotation_accs": [
+   0.9494,
+   0.8421,
+   0.6962,
+   0.7692
+  ],
+  "oof_brier": 0.1292,
+  "notes": "head crop alone",
+  "verdict": "REJECT (rule 6)"
+ },
+ "v0004_plus_head_concat": {
+  "heldout_auc": 0.9981,
+  "heldout_acc": 0.9125,
+  "rotation_aucs": [
+   1.0,
+   0.9259,
+   0.9314,
+   0.9836
+  ],
+  "rotation_mean": 0.9602,
+  "rotation_std": 0.0322,
+  "rotation_accs": [
+   1.0,
+   0.8684,
+   0.8354,
+   0.9103
+  ],
+  "oof_brier": 0.0875,
+  "notes": "v0004 + head crop (concat)",
+  "verdict": "REJECT (rule 6)"
+ },
+ "v0004_plus_head_logit_avg": {
+  "heldout_auc": 0.9869,
+  "heldout_acc": 0.8625,
+  "rotation_aucs": [
+   0.9974,
+   1.0,
+   0.9122,
+   0.9717
+  ],
+  "rotation_mean": 0.9703,
+  "rotation_std": 0.0353,
+  "rotation_accs": [
+   0.9747,
+   0.8684,
+   0.7468,
+   0.8846
+  ],
+  "oof_brier": 0.0997,
+  "notes": "v0004 + head crop (logit average)",
+  "verdict": "REJECT (rule 6)"
+ },
+ "upper_crop_alone": {
+  "heldout_auc": 0.9431,
+  "heldout_acc": 0.525,
+  "rotation_aucs": [
+   0.9987,
+   0.9979,
+   0.8949,
+   0.8263
+  ],
+  "rotation_mean": 0.9295,
+  "rotation_std": 0.073,
+  "rotation_accs": [
+   0.9747,
+   0.8421,
+   0.7215,
+   0.7051
+  ],
+  "oof_brier": 0.1311,
+  "notes": "upper crop alone",
+  "verdict": "REJECT (rule 6)"
+ },
+ "v0004_plus_upper_concat": {
+  "heldout_auc": 0.9994,
+  "heldout_acc": 0.9125,
+  "rotation_aucs": [
+   1.0,
+   1.0,
+   0.9359,
+   0.9691
+  ],
+  "rotation_mean": 0.9762,
+  "rotation_std": 0.0265,
+  "rotation_accs": [
+   1.0,
+   0.8553,
+   0.7848,
+   0.8846
+  ],
+  "oof_brier": 0.0929,
+  "notes": "v0004 + upper crop (concat)",
+  "verdict": "REJECT (rule 6)"
+ },
+ "v0004_plus_upper_logit_avg": {
+  "heldout_auc": 0.9975,
+  "heldout_acc": 0.7875,
+  "rotation_aucs": [
+   1.0,
+   1.0,
+   0.9212,
+   0.9539
+  ],
+  "rotation_mean": 0.9688,
+  "rotation_std": 0.0333,
+  "rotation_accs": [
+   1.0,
+   0.8553,
+   0.7089,
+   0.8846
+  ],
+  "oof_brier": 0.1006,
+  "notes": "v0004 + upper crop (logit average)",
+  "verdict": "REJECT (rule 6)"
+ }
+}

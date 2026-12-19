@@ -96,10 +96,12 @@ def cnn_frames(path: Path, cfg: AppConfig) -> dict[str, Any]:
 
 def cnn_multiscale(path: Path, cfg: AppConfig) -> dict[str, Any]:
     """Probe, enforce caps, then decode 160 px global frames and 2-crop 224 px squares."""
-    check_caps(probe(path, cfg.limits.ffprobe_timeout_s), cfg)
+    meta = probe(path, cfg.limits.ffprobe_timeout_s)
+    check_caps(meta, cfg)
     frames = read_frames(path, CNN_FRAMES, CNN_SIZE)
     crops = read_square_crops(path, CNN_FRAMES, 224)
     return {
+        "video_info": asdict(meta),
         "shape": list(frames.shape),
         "frames_b64": base64.b64encode(frames.tobytes()).decode(),
         "crops_shape": list(crops.shape),

@@ -41,6 +41,9 @@ class CnnScore:
     frame_probs: NDArray[np.float64]  # one calibrated score per sampled frame
     novelty: float  # mean cosine similarity to the 5 closest training videos
     outside_training: bool
+    blocks: dict[str, float] | None = None  # signed push toward AI per input block
+    feature_dim: int = 0
+    features_ok: bool = True  # features finite and the size the model expects
 
 
 def _unit(a: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -131,6 +134,35 @@ class CnnScorer:
         nov = float(self._nov(_unit(pooled))[0])
         return CnnScore(p, (min(lo, p), max(hi, p)), frame_p, nov, nov < self._nov_cut)
 
+    def _block_push(
+        self, pooled: NDArray[np.float64], names: list[str], sizes: list[int]
+    ) -> tuple[dict[str, float] | None, bool]:
+        """Exact signed contribution of each input block to the calibrated log-odds.
+
+        The model is linear, so log-odds = bias + sum over features of weight x standardised
+        value. Positive pushes toward AI. Returns (None, ok) if the model is not that shape.
+        """
+        try:
+            pipe = self._m.branch.pipe
+            scaler, clf = pipe.named_steps["scale"], pipe.named_steps["clf"]
+            dim = int(scaler.n_features_in_)
+            ok = bool(np.isfinite(pooled).all()) and pooled.shape[1] == dim
+            if not ok or sum(sizes) != dim:
+                return None, ok
+            z = (pooled[0] - scaler.mean_) / np.maximum(scaler.scale_, 1e-8)
+            push = clf.coef_[0] * z
+            platt = self._m.branch.platt
+            a, b = (platt.a, platt.b) if platt is not None else (1.0, 0.0)
+            out: dict[str, float] = {}
+            start = 0
+            for name, size in zip(names, sizes, strict=True):
+                out[name] = float(a * push[start : start + size].sum())
+                start += size
+            out["Starting point (bias)"] = float(a * float(clf.intercept_[0]) + b)
+            return out, True
+        except (KeyError, AttributeError, ValueError):
+            return None, bool(np.isfinite(pooled).all())
+
     def score_multiscale(
         self, frames: FrameStack, crops: Crops, seed: int = 0
     ) -> CnnScore:
@@ -182,7 +214,25 @@ class CnnScorer:
         )
         lo, hi = (float(v) for v in np.percentile(bp, [5, 95]))
         nov = float(self._nov(_unit(pooled))[0])
-        return CnnScore(p, (min(lo, p), max(hi, p)), frame_p, nov, nov < self._nov_cut)
+        names = [
+            "Whole-frame view (EfficientNet-B0, 160 px)",
+            "Detail crops (EfficientNet-B0, 224 px)",
+        ]
+        sizes = [int(e_glob.shape[1]), int(e_crop.shape[1])]
+        if e_vit is not None:
+            names.append("Whole-frame view (ViT-B/16)")
+            sizes.append(int(e_vit.shape[1]))
+        blocks, ok = self._block_push(pooled, names, sizes)
+        return CnnScore(
+            p,
+            (min(lo, p), max(hi, p)),
+            frame_p,
+            nov,
+            nov < self._nov_cut,
+            blocks,
+            int(pooled.shape[1]),
+            ok,
+        )
 
     def gradcam(
         self,
