@@ -66,6 +66,15 @@ regression, Platt calibration), SHAP, Grad-CAM (custom PyTorch), FastAPI, Stream
 openpyxl, ffmpeg and ffprobe, Docker, ruff, mypy, pytest. Exact versions: requirements.txt.
 AI coding assistants (Claude Code, Antigravity) were used to write, review and verify code and
 documents; the team owns and can explain every design decision (see docs/TEACHBACK.md).
+Frameworks and what each is used for:
+  PyTorch + torchvision   frozen EfficientNet-B0 and ViT-B/16 feature extraction, Grad-CAM
+  scikit-learn            StandardScaler, logistic regression, Platt calibration, grouped CV
+  FastAPI                 the local API (jobs, roles, model registry)
+  Streamlit + Altair      the web UI and charts
+  OpenCV, ffmpeg/ffprobe  frame sampling and video checks
+  SHAP                    feature-attribution checks
+  Docker                  containers, no network, non-root
+  pytest, ruff, mypy      tests, lint, strict typing
 The pretrained backbones are used only as frozen feature extractors. The classifier head,
 calibration, novelty check, thresholds and Grad-CAM layer are trained and built by us using ONLY
 the supplied 312 training videos (no external video data).
