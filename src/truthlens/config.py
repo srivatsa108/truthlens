@@ -173,6 +173,10 @@ class Settings(BaseSettings):
     user_key: str = ""
     admin_key: str = ""
     model_frozen: bool = False
+    # DEMO ONLY: when true every request is served as admin, no key needed.
+    auth_disabled: bool = Field(
+        False, validation_alias=AliasChoices("TRUTHLENS_AUTH_DISABLED")
+    )
     cors_origins: list[str] = ["http://127.0.0.1:8501", "http://localhost:8501"]
 
     @field_validator("user_key", "admin_key")

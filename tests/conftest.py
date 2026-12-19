@@ -64,6 +64,7 @@ def settings(tmp_root: Path, synth_data: Path) -> Settings:
         config_path=Path(__file__).resolve().parents[1] / "config" / "truthlens.toml",
         user_key=USER_KEY,
         admin_key=ADMIN_KEY,
+        auth_disabled=False,
     )
 
 

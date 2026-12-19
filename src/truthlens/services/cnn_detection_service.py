@@ -13,7 +13,7 @@ from truthlens.cnn.artifact import LoadedCnn
 from truthlens.cnn.crops import Crops
 from truthlens.cnn.detector import CnnScore, CnnScorer
 from truthlens.cnn.frames import CNN_FRAMES, CNN_SIZE, FrameStack
-from truthlens.cnn.gradcam import frame_shortcut_warnings
+from truthlens.cnn.gradcam import frame_shortcut_warnings, has_format_confound
 from truthlens.config import AppConfig
 from truthlens.domain.interfaces import AnalysisBackend
 from truthlens.domain.models import Verdict
@@ -115,11 +115,18 @@ class CnnDetectionService:
             "report_html": render_html(report),
         }
 
-    def _verdict(self, s: CnnScore) -> Verdict:
-        """A clip unlike the training videos never gets a confident verdict."""
+    def _verdict(self, s: CnnScore, frames: FrameStack) -> Verdict:
+        """A clip unlike the training videos never gets a confident verdict.
+
+        A dark and/or captioned clip looks like the AI reels in the training data, so a
+        "likely AI" verdict on it is held back as uncertain (the probability is unchanged).
+        """
         if s.outside_training:
             return Verdict.UNCERTAIN
-        return verdict_for(s.p_fake, *self._thr)
+        v = verdict_for(s.p_fake, *self._thr)
+        if v is Verdict.LIKELY_AI and has_format_confound(frames):
+            return Verdict.UNCERTAIN
+        return v
 
     def _report(self, s: CnnScore, frames: FrameStack) -> JustificationReport:
         m = self._m.manifest
@@ -134,13 +141,19 @@ class CnnDetectionService:
             cams = {}
         spread = float(s.band[1] - s.band[0])
         warnings = frame_shortcut_warnings(frames)
+        if has_format_confound(frames) and s.p_fake >= self._thr[1]:
+            warnings.append(
+                "This clip has a dark background and/or burned-in captions, like the AI "
+                "reels in the training data. The probability is shown, but the verdict is "
+                "held at uncertain because format alone can raise the AI score."
+            )
         if spread > 0.4:
             warnings.append(
                 "The sampled frames disagree strongly; treat the verdict with caution."
             )
         return JustificationReport(
             p_fake=s.p_fake,
-            verdict=self._verdict(s).value,
+            verdict=self._verdict(s, frames).value,
             band_low=s.band[0],
             band_high=s.band[1],
             band_note=(

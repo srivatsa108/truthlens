@@ -59,7 +59,9 @@ def render_hero3d(
             "linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 252, 0.95) 55%, rgba(235, 241, 252, 0.98) 100%)"
         )
         hero_border = "rgba(100, 116, 139, 0.24)"
-        hero_shadow = "0 18px 40px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9)"
+        hero_shadow = (
+            "0 18px 40px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9)"
+        )
         grid_line = "rgba(71, 85, 105, 0.08)"
         pill_color = "#1e293b"
         status_bg = "rgba(255, 255, 255, 0.78)"
@@ -77,7 +79,9 @@ def render_hero3d(
             "linear-gradient(135deg, rgba(11, 15, 28, 0.96) 0%, rgba(17, 24, 44, 0.94) 55%, rgba(10, 14, 26, 0.98) 100%)"
         )
         hero_border = "rgba(148, 163, 184, 0.22)"
-        hero_shadow = "0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10)"
+        hero_shadow = (
+            "0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10)"
+        )
         grid_line = "rgba(148, 163, 184, 0.06)"
         pill_color = "#e0f2fe"
         status_bg = "rgba(15, 23, 42, 0.55)"

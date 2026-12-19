@@ -81,8 +81,10 @@ def _frames(j: dict[str, Any]) -> None:
     has_cam = any(f.get("cam_thumb") for f in frames)
     if has_cam:
         st.caption(
-            "**Grad-CAM visual explanation:** warm/red regions had the strongest pull "
-            "toward that frame's predicted class (AI or real)."
+            "**Grad-CAM:** warm/red regions influenced the score most. This shows what the "
+            "model looked at, not where a video was edited. Heat on the background, "
+            "microphone or captions, not the face, means the score is driven by the scene "
+            "and should be trusted less."
         )
     cols = st.columns(min(4, len(frames)))
     for i, f in enumerate(frames):

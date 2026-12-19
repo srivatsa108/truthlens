@@ -1,7 +1,4 @@
-"""Results dashboard: model comparison, held-out and rotation scores, charts, Excel-ready tables.
-
-Reads the small JSON files in ``reports/`` (aggregates only, never video content).
-"""
+"""Results dashboard: dynamically reads reports/heldout_A.json, exp_*.json & stress_*.json."""
 
 from __future__ import annotations
 
@@ -20,122 +17,179 @@ NAMES = {
     "rf": "Hand-crafted · Random forest",
     "gb": "Hand-crafted · Gradient boosting",
     "mlp": "Hand-crafted · MLP (32-16)",
+    "v0003_ref": "v0003 (EffNet 160+2crop224)",
+    "v0003_effnet": "v0003 (EffNet 160+2crop224)",
     "cnn_v1": "CNN v1 (from scratch)",
     "cnn_v2b": "EffNet-B0 + GRU (v2b)",
     "cnn_v2a": "EffNet-B0 + mean-pool (v2a)",
     "cnn_v3": "EffNet-B0 + src-balanced (v3)",
     "cnn_v4": "EffNet-B0 + 2-crop 224 px (v4)",
-    "cnn_v5_multiscale": "EffNet-B0 multiscale (v0003 ★)",
-    "metadata_shortcut": "Metadata only (shortcut check)",
+    "cnn_v5_multiscale": "EffNet-B0 multiscale (v0003)",
 }
 
-# Verified CNN rotation + held-out results from work/scores/*.npz (same 80 held-out & 4-fold rotation)
-CNN_SUMMARY: dict[str, dict[str, Any]] = {
-    "cnn_v5_multiscale": {
-        "heldout_auc": 1.000,
-        "rotation_mean": 0.970,
-        "rotation_std": 0.024,
-        "rotation_aucs": [1.000, 0.984, 0.940, 0.954],
-    },
+# Verified historical CNN baselines from work/scores/*.npz
+CNN_HISTORY: dict[str, dict[str, Any]] = {
     "cnn_v4": {
         "heldout_auc": 0.994,
+        "heldout_acc": 0.938,
         "rotation_mean": 0.955,
         "rotation_std": 0.027,
         "rotation_aucs": [1.000, 0.947, 0.943, 0.931],
+        "oof_brier": 0.096,
+        "notes": "2-crop 224 px EfficientNet-B0",
     },
     "cnn_v3": {
         "heldout_auc": 0.993,
+        "heldout_acc": 0.738,
         "rotation_mean": 0.958,
         "rotation_std": 0.028,
         "rotation_aucs": [1.000, 0.961, 0.950, 0.922],
+        "oof_brier": 0.106,
+        "notes": "L2 + source-balanced + Platt (v0001)",
     },
     "cnn_v2a": {
         "heldout_auc": 0.992,
+        "heldout_acc": 0.512,
         "rotation_mean": 0.937,
         "rotation_std": 0.041,
         "rotation_aucs": [1.000, 0.903, 0.947, 0.899],
+        "oof_brier": None,
+        "notes": "Mean-pool + Logistic C=0.01 (uncalibrated)",
     },
     "cnn_v1": {
         "heldout_auc": 0.781,
+        "heldout_acc": 0.512,
         "rotation_mean": 0.803,
         "rotation_std": 0.086,
         "rotation_aucs": [0.872, 0.736, 0.700, 0.902],
+        "oof_brier": None,
+        "notes": "From-scratch FrameCNN (overfits)",
     },
     "cnn_v2b": {
         "heldout_auc": 0.711,
+        "heldout_acc": 0.600,
         "rotation_mean": 0.749,
         "rotation_std": 0.158,
         "rotation_aucs": [0.999, 0.635, 0.771, 0.593],
+        "oof_brier": None,
+        "notes": "EffNet-B0 + GRU head (overfits)",
     },
 }
 
 
-def _load(name: str) -> dict[str, Any]:
-    path = REPORTS / name
+def _load_json(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
-    data: dict[str, Any] = json.loads(path.read_text())
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return data
 
 
-def _table(branch: dict[str, Any]) -> pd.DataFrame:
+def _load_all_experiments() -> dict[str, dict[str, Any]]:
+    combined: dict[str, dict[str, Any]] = {}
+    for k, v in _load_json(REPORTS / "heldout_A.json").items():
+        combined[k] = {**v, "source_file": "heldout_A.json"}
+    for k, v in CNN_HISTORY.items():
+        combined[k] = {**v, "source_file": "history"}
+    for path in sorted(REPORTS.glob("exp_*.json")):
+        data = _load_json(path)
+        prefix = path.stem.removeprefix("exp_")
+        for k, v in data.items():
+            if not isinstance(v, dict) or "heldout_auc" not in v:
+                continue
+            label = f"{k} ({prefix})" if k in combined else k
+            combined[label] = {**v, "source_file": path.name}
+    return combined
+
+
+def _load_stress_reports() -> list[tuple[str, dict[str, Any]]]:
+    out: list[tuple[str, dict[str, Any]]] = []
+    for path in sorted(REPORTS.glob("stress_*.json")):
+        data = _load_json(path)
+        if "perturbations" in data:
+            out.append((path.stem, data))
+    return out
+
+
+def _table(branch: dict[str, dict[str, Any]]) -> pd.DataFrame:
     rows = []
     for key, v in branch.items():
         folds = v.get("rotation_aucs", [])
         rows.append(
             {
                 "Model": NAMES.get(key, key),
-                "Held-out AUC": round(v["heldout_auc"], 3),
-                "Rotation mean": round(v["rotation_mean"], 3),
-                "Rotation std": round(v["rotation_std"], 3),
+                "Held-out AUC": round(float(v["heldout_auc"]), 3),
+                "Held-out Acc": (
+                    round(float(v["heldout_acc"]), 3)
+                    if v.get("heldout_acc") is not None
+                    else None
+                ),
+                "Rotation mean": round(float(v["rotation_mean"]), 3),
+                "Rotation std": round(float(v["rotation_std"]), 3),
                 "Worst fold": round(min(folds), 3) if folds else None,
+                "OOF Brier": (
+                    round(float(v["oof_brier"]), 3)
+                    if v.get("oof_brier") is not None
+                    else None
+                ),
+                "Verdict": v.get("verdict", ""),
+                "Source": v.get("source_file", ""),
             }
         )
-    return pd.DataFrame(rows).sort_values("Held-out AUC", ascending=False)
+    return pd.DataFrame(rows).sort_values(
+        ["Rotation mean", "Held-out AUC"], ascending=False
+    )
 
 
 def render(client: object | None = None) -> None:
     st.subheader("Results dashboard")
     st.caption(
-        "Every model is scored on whole sources it never saw (80 held-out videos) and on a "
-        "leave-one-real-source-out rotation. AUC 0.5 is chance, 1.0 is perfect."
+        "Automatically loads reports/heldout_A.json, reports/exp_*.json, and "
+        "reports/stress_*.json. Every model uses the same 80 held-out videos and "
+        "4-fold leave-one-real-source-out rotation."
     )
-    branch = {**_load("heldout_A.json"), **CNN_SUMMARY}
+    branch = _load_all_experiments()
     if not branch:
-        st.info(
-            "No results file yet. Run `python scripts/heldout_eval.py` to create one."
-        )
+        st.info("No results files found in reports/.")
         return
     df = _table(branch)
     best = df.iloc[0]
     c1, c2, c3 = st.columns(3)
-    c1.metric("Best held-out AUC", f"{best['Held-out AUC']:.3f}", best["Model"])
-    c2.metric("Models compared", len(df))
-    c3.metric("Weakest held-out AUC", f"{df['Held-out AUC'].min():.3f}")
+    c1.metric("Best rotation AUC", f"{best['Rotation mean']:.3f}", str(best["Model"]))
+    c2.metric("Experiments compared", len(df))
+    c3.metric("Best held-out AUC", f"{df['Held-out AUC'].max():.3f}")
+
     tab_a, tab_b, tab_c, tab_d, tab_e, tab_f = st.tabs(
         [
             "Held-out sources",
             "Source rotation",
+            "Stress test",
             "Shortcut diagnosis",
-            "Robustness",
             "Full table",
             "Reading the numbers",
         ]
     )
     with tab_a:
+        plot_df = df.copy()
+        plot_df["Band"] = plot_df["Held-out AUC"].apply(
+            lambda v: ">= 0.90" if v >= 0.90 else ("0.60–0.90" if v > 0.60 else "<= 0.60")
+        )
         chart = (
-            alt.Chart(df)
+            alt.Chart(plot_df)
             .mark_bar(cornerRadiusEnd=4)
             .encode(
                 x=alt.X("Held-out AUC:Q", scale=alt.Scale(domain=[0, 1])),
                 y=alt.Y("Model:N", sort="-x", title=None),
-                color=alt.condition(
-                    alt.datum["Held-out AUC"] > 0.5,
-                    alt.value("#1f7a5a"),
-                    alt.value("#b3402a"),
+                color=alt.Color(
+                    "Band:N",
+                    scale=alt.Scale(
+                        domain=[">= 0.90", "0.60–0.90", "<= 0.60"],
+                        range=["#10b981", "#f59e0b", "#ef4444"],
+                    ),
+                    legend=alt.Legend(title="Held-out AUC"),
                 ),
-                tooltip=["Model", "Held-out AUC"],
+                tooltip=["Model", "Held-out AUC", "Held-out Acc", "Rotation mean"],
             )
+            .properties(height=max(320, 24 * len(plot_df)))
         )
         rule = (
             alt.Chart(pd.DataFrame({"x": [0.5]}))
@@ -144,11 +198,12 @@ def render(client: object | None = None) -> None:
         )
         st.altair_chart(chart + rule, width="stretch")
         st.caption(
-            "Dashed line: chance level (0.5). Red bars are no better than guessing."
+            "Dashed line: chance level (0.5). Green >= 0.90, amber 0.60–0.90, red <= 0.60."
         )
+
     with tab_b:
         long = [
-            {"Model": NAMES.get(k, k), "Fold": f"Fold {i + 1}", "AUC": a}
+            {"Model": NAMES.get(k, k), "Fold": f"Fold {i + 1}", "AUC": float(a)}
             for k, v in branch.items()
             for i, a in enumerate(v.get("rotation_aucs", []))
         ]
@@ -163,17 +218,49 @@ def render(client: object | None = None) -> None:
                 ),
                 tooltip=["Model", "Fold", alt.Tooltip("AUC:Q", format=".3f")],
             )
+            .properties(height=max(320, 22 * len(branch)))
         )
         st.altair_chart(heat, width="stretch")
         st.caption(
-            "Each fold holds out one real source plus a share of the AI sources."
+            "Each fold holds out one whole real source plus a balanced share of AI accounts."
         )
+
     with tab_c:
+        stress_list = _load_stress_reports()
+        if not stress_list:
+            st.info("No reports/stress_*.json files found yet.")
+        for stem, data in stress_list:
+            st.markdown(f"#### {stem} — {data.get('model', '')}")
+            perts = pd.DataFrame(
+                [{"Perturbation": k, **v} for k, v in data["perturbations"].items()]
+            )
+            if "delta_auc" in perts.columns:
+                dchart = (
+                    alt.Chart(perts)
+                    .mark_bar(cornerRadiusEnd=4)
+                    .encode(
+                        x=alt.X("delta_auc:Q", title="AUC change vs clean"),
+                        y=alt.Y("Perturbation:N", sort="x", title=None),
+                        color=alt.condition(
+                            alt.datum.delta_auc >= -0.02,
+                            alt.value("#10b981"),
+                            alt.value("#ef4444"),
+                        ),
+                        tooltip=[
+                            "Perturbation",
+                            "auc",
+                            "delta_auc",
+                            "acc",
+                            "delta_acc",
+                            "verdict_flip_pct",
+                        ],
+                    )
+                )
+                st.altair_chart(dchart, width="stretch")
+            st.dataframe(perts, hide_index=True, width="stretch")
+
+    with tab_d:
         st.markdown("#### Training-data shortcut checks (312 training videos only)")
-        st.caption(
-            "Measures how well single non-semantic cues separate real vs AI clips. "
-            "Values far above 0.5 signal dataset bias / shortcut risk."
-        )
         shortcuts = pd.DataFrame(
             [
                 {
@@ -216,160 +303,25 @@ def render(client: object | None = None) -> None:
                     "Real mean": None,
                     "AI mean": None,
                     "AUC": 0.565,
-                    "Note": "Drops close to chance once lower band is removed",
+                    "Note": "Near chance once lower band is removed",
                 },
             ]
         )
         st.dataframe(shortcuts, hide_index=True, width="stretch")
 
-        st.markdown("#### Framing ablation (4-fold leave-one-real-source-out)")
-        ablation = pd.DataFrame(
-            [
-                {
-                    "Variant": "full_160 (kept)",
-                    "Rotation AUC": "0.958 ± 0.028",
-                    "OOF Acc@0.5": 0.869,
-                    "OOF Brier": 0.106,
-                    "standup FP@0.5": "30.0%",
-                    "podcast_vp FP@0.5": "28.2%",
-                },
-                {
-                    "Variant": "upper_no_caption (drops bottom 42%)",
-                    "Rotation AUC": "0.934 ± 0.077",
-                    "OOF Acc@0.5": 0.856,
-                    "OOF Brier": 0.109,
-                    "standup FP@0.5": "22.5%",
-                    "podcast_vp FP@0.5": "28.2%",
-                },
-                {
-                    "Variant": "crop_85pct (drops outer 7.5%)",
-                    "Rotation AUC": "0.925 ± 0.046",
-                    "OOF Acc@0.5": 0.849,
-                    "OOF Brier": 0.112,
-                    "standup FP@0.5": "22.5%",
-                    "podcast_vp FP@0.5": "28.2%",
-                },
-            ]
-        )
-        st.dataframe(ablation, hide_index=True, width="stretch")
-        st.info(
-            "Even with the bottom 42% caption band removed, rotation AUC stays 0.934 — "
-            "proving real non-caption signal exists. Border cropping (crop_85pct) hurt "
-            "rotation AUC (0.958 → 0.925), so it was rejected."
-        )
-    with tab_d:
-        st.markdown("#### Robustness & shortcut stress test (80 held-out videos)")
-        st.caption(
-            "Evaluated on the fixed unseen TEST_SOURCES with the v3 head under "
-            "controlled perturbations."
-        )
-        robust = pd.DataFrame(
-            [
-                {
-                    "Perturbation": "clean (baseline)",
-                    "AUC": 0.993,
-                    "Acc@0.5": 0.738,
-                    "Brier": 0.160,
-                    "Interpretation": "Reference",
-                },
-                {
-                    "Perturbation": "grayscale",
-                    "AUC": 0.997,
-                    "Acc@0.5": 0.588,
-                    "Brier": 0.188,
-                    "Interpretation": "Not a colour/grading shortcut",
-                },
-                {
-                    "Perturbation": "hflip_tta",
-                    "AUC": 0.996,
-                    "Acc@0.5": 0.762,
-                    "Brier": 0.147,
-                    "Interpretation": "Stable + slight boost",
-                },
-                {
-                    "Perturbation": "darker_0.75",
-                    "AUC": 0.995,
-                    "Acc@0.5": 0.738,
-                    "Brier": 0.154,
-                    "Interpretation": "Not a brightness shortcut",
-                },
-                {
-                    "Perturbation": "brighter_1.25",
-                    "AUC": 0.988,
-                    "Acc@0.5": 0.662,
-                    "Brier": 0.197,
-                    "Interpretation": "Mild shift under strong gain",
-                },
-                {
-                    "Perturbation": "hflip",
-                    "AUC": 0.991,
-                    "Acc@0.5": 0.800,
-                    "Brier": 0.135,
-                    "Interpretation": "Mirror-invariant",
-                },
-                {
-                    "Perturbation": "crop_85pct",
-                    "AUC": 0.992,
-                    "Acc@0.5": 0.950,
-                    "Brier": 0.069,
-                    "Interpretation": "Not a corner/border-logo shortcut",
-                },
-                {
-                    "Perturbation": "jpeg_q50",
-                    "AUC": 0.948,
-                    "Acc@0.5": 0.850,
-                    "Brier": 0.111,
-                    "Interpretation": "Moderate JPEG sensitivity",
-                },
-                {
-                    "Perturbation": "jpeg_q25",
-                    "AUC": 0.894,
-                    "Acc@0.5": 0.850,
-                    "Brier": 0.138,
-                    "Interpretation": "Heavy compression degrades AUC",
-                },
-                {
-                    "Perturbation": "blur_1.0",
-                    "AUC": 0.899,
-                    "Acc@0.5": 0.850,
-                    "Brier": 0.138,
-                    "Interpretation": "Mild blur degrades fine cues",
-                },
-                {
-                    "Perturbation": "blur_2.0",
-                    "AUC": 0.483,
-                    "Acc@0.5": 0.450,
-                    "Brier": 0.462,
-                    "Interpretation": "Heavy blur collapses to chance",
-                },
-            ]
-        )
-        rob_chart = (
-            alt.Chart(robust)
-            .mark_bar(cornerRadiusEnd=4)
-            .encode(
-                x=alt.X("AUC:Q", scale=alt.Scale(domain=[0, 1])),
-                y=alt.Y("Perturbation:N", sort="-x", title=None),
-                color=alt.condition(
-                    alt.datum.AUC >= 0.85,
-                    alt.value("#10b981"),
-                    alt.value("#ef4444"),
-                ),
-                tooltip=["Perturbation", "AUC", "Acc@0.5", "Brier", "Interpretation"],
-            )
-        )
-        st.altair_chart(rob_chart, width="stretch")
-        st.dataframe(robust, hide_index=True, width="stretch")
     with tab_e:
         st.dataframe(df, hide_index=True, width="stretch")
         st.download_button(
             "Download table (CSV)", df.to_csv(index=False), "model_comparison.csv"
         )
+
     with tab_f:
         st.markdown(
             "- **Held-out AUC**: trained on 232 videos, scored on 80 from sources never seen.\n"
             "- **Rotation**: four folds, each leaving out a whole real source. A high mean with a "
             "high spread means the model depends on which source it is shown.\n"
-            "- A model that scores well in the rotation but near 0.5 on held-out sources has "
-            "learned source habits, not what AI video looks like."
+            "- **Stress test (`ΔAUC`)**: format-only changes (low bitrate, 360p, grayscale, flip) "
+            "should barely move AUC; large drops reveal format shortcuts.\n"
+            "- **Rule 6**: a new model is promoted only if it beats the current shipped model on "
+            "both rotation AUC mean and held-out accuracy without a worse per-fold minimum."
         )

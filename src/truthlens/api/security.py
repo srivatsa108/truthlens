@@ -18,7 +18,8 @@ LOCK_S = 60
 
 
 class AuthGuard:
-    def __init__(self, user_key: str, admin_key: str) -> None:
+    def __init__(self, user_key: str, admin_key: str, disabled: bool = False) -> None:
+        self.disabled = disabled
         self._user = user_key.encode()
         self._admin = admin_key.encode()
         self._fails: dict[str, list[float]] = {}
@@ -32,6 +33,8 @@ class AuthGuard:
         online is infeasible. Serving valid keys during a lockout keeps one person's
         typos from locking out everyone who shares the UI container's address.
         """
+        if self.disabled:
+            return "admin"
         key = (presented or "").encode()
         # Compare against both keys every time so timing does not reveal which matched.
         is_admin = bool(self._admin) and hmac.compare_digest(key, self._admin)

@@ -12,6 +12,8 @@ from numpy.typing import NDArray
 
 from truthlens.errors import DecodeError
 
+CNN_FRAMES, CNN_SIZE = 16, 160  # what the shipped model was trained on
+
 FrameStack = NDArray[np.uint8]  # (n, size, size, 3), RGB
 
 _REAL_SRC = re.compile(r"_c\d+$")

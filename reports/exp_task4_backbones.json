@@ -1,0 +1,233 @@
+{
+  "v0003_effnet": {
+    "heldout_auc": 1.0,
+    "heldout_acc": 0.875,
+    "rotation_aucs": [
+      1.0,
+      0.9841,
+      0.9404,
+      0.9539
+    ],
+    "rotation_mean": 0.9696,
+    "rotation_std": 0.0236,
+    "rotation_accs": [
+      1.0,
+      0.8816,
+      0.8354,
+      0.8205
+    ],
+    "oof_brier": 0.0902,
+    "notes": "Shipped EfficientNet-B0 160px + 2-crop 224px",
+    "verdict": "BASELINE"
+  },
+  "convnext_tiny": {
+    "heldout_auc": 0.9706,
+    "heldout_acc": 0.9125,
+    "rotation_aucs": [
+      0.9962,
+      0.9979,
+      0.9013,
+      0.9967
+    ],
+    "rotation_mean": 0.973,
+    "rotation_std": 0.0414,
+    "rotation_accs": [
+      0.9494,
+      0.8947,
+      0.8354,
+      0.9103
+    ],
+    "oof_brier": 0.0758,
+    "notes": "Frozen ConvNeXt-Tiny IM1K V1 (224px)",
+    "verdict": "REJECT (rule 6)"
+  },
+  "swin_t": {
+    "heldout_auc": 0.9969,
+    "heldout_acc": 0.95,
+    "rotation_aucs": [
+      0.9962,
+      0.847,
+      0.8788,
+      0.9651
+    ],
+    "rotation_mean": 0.9218,
+    "rotation_std": 0.0609,
+    "rotation_accs": [
+      0.9494,
+      0.8158,
+      0.7215,
+      0.8846
+    ],
+    "oof_brier": 0.1165,
+    "notes": "Frozen Swin-T IM1K V1 (224px)",
+    "verdict": "REJECT (rule 6)"
+  },
+  "vit_b_16": {
+    "heldout_auc": 0.9925,
+    "heldout_acc": 0.95,
+    "rotation_aucs": [
+      0.9994,
+      0.9733,
+      0.9231,
+      0.9789
+    ],
+    "rotation_mean": 0.9687,
+    "rotation_std": 0.0281,
+    "rotation_accs": [
+      0.9873,
+      0.8158,
+      0.6582,
+      0.9103
+    ],
+    "oof_brier": 0.0974,
+    "notes": "Frozen ViT-B/16 IM1K V1 (224px)",
+    "verdict": "REJECT (rule 6)"
+  },
+  "concat_v0003_convnext": {
+    "heldout_auc": 0.9994,
+    "heldout_acc": 0.9125,
+    "rotation_aucs": [
+      1.0,
+      0.9993,
+      0.9378,
+      0.977
+    ],
+    "rotation_mean": 0.9785,
+    "rotation_std": 0.0253,
+    "rotation_accs": [
+      1.0,
+      0.8816,
+      0.8987,
+      0.9103
+    ],
+    "oof_brier": 0.0742,
+    "notes": "Concatenated EfficientNet-B0 multiscale + ConvNeXt-Tiny",
+    "verdict": "REJECT (rule 6)"
+  },
+  "concat_v0003_swin_t": {
+    "heldout_auc": 1.0,
+    "heldout_acc": 0.9375,
+    "rotation_aucs": [
+      1.0,
+      0.9848,
+      0.9308,
+      0.9664
+    ],
+    "rotation_mean": 0.9705,
+    "rotation_std": 0.0258,
+    "rotation_accs": [
+      1.0,
+      0.8684,
+      0.8861,
+      0.8846
+    ],
+    "oof_brier": 0.0831,
+    "notes": "Concatenated EfficientNet-B0 multiscale + Swin-T",
+    "verdict": "REJECT (rule 6)"
+  },
+  "concat_v0003_vit_b_16": {
+    "heldout_auc": 1.0,
+    "heldout_acc": 0.925,
+    "rotation_aucs": [
+      1.0,
+      0.9841,
+      0.941,
+      0.977
+    ],
+    "rotation_mean": 0.9755,
+    "rotation_std": 0.0216,
+    "rotation_accs": [
+      1.0,
+      0.8684,
+      0.8228,
+      0.8974
+    ],
+    "oof_brier": 0.0867,
+    "notes": "Concatenated EfficientNet-B0 multiscale + ViT-B/16",
+    "verdict": "KEEP"
+  },
+  "concat_all_4": {
+    "heldout_auc": 1.0,
+    "heldout_acc": 0.9375,
+    "rotation_aucs": [
+      1.0,
+      0.9855,
+      0.9327,
+      0.9862
+    ],
+    "rotation_mean": 0.9761,
+    "rotation_std": 0.0257,
+    "rotation_accs": [
+      1.0,
+      0.8684,
+      0.9114,
+      0.9103
+    ],
+    "oof_brier": 0.078,
+    "notes": "Concatenated all 4 frozen backbones",
+    "verdict": "REJECT (rule 6)"
+  },
+  "logit_avg_v0003_convnext": {
+    "heldout_auc": 0.9938,
+    "heldout_acc": 0.925,
+    "rotation_aucs": [
+      1.0,
+      1.0,
+      0.9321,
+      0.9914
+    ],
+    "rotation_mean": 0.9809,
+    "rotation_std": 0.0284,
+    "rotation_accs": [
+      0.9873,
+      0.8553,
+      0.8734,
+      0.9103
+    ],
+    "oof_brier": 0.0753,
+    "notes": "Equal-weight logit average: v0003 + ConvNeXt-Tiny",
+    "verdict": "REJECT (rule 6)"
+  },
+  "logit_avg_v0003_vit_b_16": {
+    "heldout_auc": 1.0,
+    "heldout_acc": 0.9375,
+    "rotation_aucs": [
+      1.0,
+      0.991,
+      0.9359,
+      0.9901
+    ],
+    "rotation_mean": 0.9793,
+    "rotation_std": 0.0253,
+    "rotation_accs": [
+      1.0,
+      0.8553,
+      0.7468,
+      0.9103
+    ],
+    "oof_brier": 0.086,
+    "notes": "Equal-weight logit average: v0003 + ViT-B/16",
+    "verdict": "REJECT (rule 6)"
+  },
+  "logit_avg_all_4": {
+    "heldout_auc": 0.9988,
+    "heldout_acc": 0.9375,
+    "rotation_aucs": [
+      1.0,
+      0.9917,
+      0.9205,
+      0.9875
+    ],
+    "rotation_mean": 0.9749,
+    "rotation_std": 0.0317,
+    "rotation_accs": [
+      1.0,
+      0.8421,
+      0.8228,
+      0.9359
+    ],
+    "oof_brier": 0.0831,
+    "notes": "Equal-weight logit average: all 4 backbones",
+    "verdict": "REJECT (rule 6)"
+  }
+}

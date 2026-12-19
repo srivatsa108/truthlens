@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -30,6 +30,17 @@ def verdict_for(p: float, low: float, high: float) -> Verdict:
     return Verdict.UNCERTAIN
 
 
+class Detector(Protocol):
+    """What the API and the batch job need from any detection service."""
+
+    @property
+    def version(self) -> str: ...
+
+    def score_video(self, path: Path) -> float: ...
+
+    def analyze(self, path: Path, with_stability: bool = False) -> dict[str, Any]: ...
+
+
 class DetectionService:
     def __init__(
         self, cfg: AppConfig, backend: AnalysisBackend, bundle: ModelBundle | None
@@ -48,6 +59,14 @@ class DetectionService:
         if self._bundle is None:
             raise ModelUnavailable("No trained model is available yet.")
         return self._bundle
+
+    @property
+    def version(self) -> str:
+        return self.bundle.version
+
+    def score_video(self, path: Path) -> float:
+        """Features for one video, then the calibrated, clipped probability."""
+        return self.p_fake(self._backend.analyze(path, "features")["features"])
 
     def vector(self, features: dict[str, float]) -> NDArray[np.float64]:
         """Order features as the model expects; missing ones take the training median."""

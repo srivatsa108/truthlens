@@ -78,3 +78,22 @@ def test_results_workbook_has_three_sheets_and_verdicts() -> None:
 def test_results_workbook_without_a_model_still_opens() -> None:
     data = results_workbook(None, None, 0.3, 0.7)
     assert _rows(data, 1)[1] == ["Model", "No trained model yet"]
+
+
+def test_results_workbook_adds_video_and_source_sheets() -> None:
+    videos = [
+        {"filename": "a.mp4", "label": "Real", "source": "s1", "p_fake": 0.1,
+         "verdict": "likely real", "outcome": "correct"},
+        {"filename": "b.mp4", "label": "Real", "source": "s1", "p_fake": 0.9,
+         "verdict": "likely AI", "outcome": "wrong"},
+        {"filename": "c.mp4", "label": "AI", "source": "s2", "p_fake": 0.5,
+         "verdict": "uncertain", "outcome": "uncertain"},
+    ]  # fmt: skip
+    data = results_workbook(None, None, 0.3, 0.7, videos)
+    rows = _rows(data, 4)
+    assert rows[0][0] == "filename" and len(rows) == 4
+    assert [r[5] for r in rows[1:]] == ["correct", "wrong", "uncertain"]
+    by_source = _rows(data, 5)
+    assert by_source[0][1] == "source" and len(by_source) == 3
+    assert by_source[1][:3] == ["AI", "s2", "1"]
+    assert by_source[2][:3] == ["Real", "s1", "2"]

@@ -42,6 +42,7 @@ class FrameItem(BaseModel):
     index: int
     reason: str
     thumb: str
+    cam_thumb: str = ""
 
 
 class StabilityResult(BaseModel):
@@ -81,6 +82,7 @@ class JustificationReport(BaseModel):
     reliability: Reliability
     model_level: ModelLevel
     frames: list[FrameItem]
+    frame_scores: list[float] = []  # per-frame AI score timeline (CNN model)
     disclaimer: str = DISCLAIMER
 
 
@@ -303,22 +305,47 @@ def render_html(report: JustificationReport) -> str:
     def items(rows: list[EvidenceItem]) -> str:
         return "".join(f"<li>{e(r.sentence)}</li>" for r in rows) or "<li>None.</li>"
 
+    if report.frame_scores and not report.evidence_for and not report.counter_evidence:
+        bars = "".join(
+            f"<div style='display:flex;align-items:center;gap:8px;margin:2px 0;font-size:12px'>"
+            f"<span style='width:58px'>Frame {i + 1}</span>"
+            f"<div style='flex:1;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden'>"
+            f"<div style='width:{min(max(v, 0.0), 1.0) * 100:.0f}%;height:100%;"
+            f"background:{'#dc2626' if v >= 0.5 else '#059669'}'></div></div>"
+            f"<span style='width:38px;text-align:right'>{v:.0%}</span></div>"
+            for i, v in enumerate(report.frame_scores)
+        )
+        why_section = (
+            f"<h2>Frame-by-frame AI score</h2><p>{e(report.counterfactual)}</p>{bars}"
+        )
+    else:
+        why_section = (
+            f"<h2>Why this verdict</h2><ul>{items(report.evidence_for)}</ul>"
+            f"<h2>What argues against it</h2><ul>{items(report.counter_evidence)}</ul>"
+            f"<p>{e(report.counterfactual)}</p>"
+        )
+
     frames = "".join(
-        f'<figure><img alt="frame" src="data:image/jpeg;base64,{e(f.thumb, quote=True)}">'
-        f"<figcaption>{e(f.reason)}</figcaption></figure>"
+        (
+            f'<figure><img alt="frame" src="data:image/jpeg;base64,{e(f.thumb, quote=True)}">'
+            + (
+                f'<img alt="grad-cam" src="data:image/jpeg;base64,{e(f.cam_thumb, quote=True)}" style="margin-left:4px">'
+                if f.cam_thumb
+                else ""
+            )
+            + f"<figcaption>{e(f.reason)}</figcaption></figure>"
+        )
         for f in report.frames
     )
     r = report.reliability
     return (
         "<!doctype html><html><head><meta charset='utf-8'>"
         "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">"
-        "<title>TruthLens report</title><style>body{font-family:sans-serif;max-width:760px;margin:2em auto}"
-        "figure{display:inline-block;margin:4px}</style></head><body>"
+        "<title>TruthLens report</title><style>body{font-family:sans-serif;max-width:760px;margin:2em auto;color:#0f172a}"
+        "figure{display:inline-block;margin:4px}img{border-radius:6px}</style></head><body>"
         f"<h1>TruthLens report</h1><p><b>{e(report.verdict)}</b>: probability of AI {report.p_fake:.2f} "
         f"(band {report.band_low:.2f} to {report.band_high:.2f}). {e(report.band_note)}</p>"
-        f"<h2>Why this verdict</h2><ul>{items(report.evidence_for)}</ul>"
-        f"<h2>What argues against it</h2><ul>{items(report.counter_evidence)}</ul>"
-        f"<p>{e(report.counterfactual)}</p>"
+        f"{why_section}"
         f"<h2>How reliable</h2><p>{e(r.novelty_note)}</p><p>{e(r.calibration_statement)}</p>"
         f"<ul>{''.join(f'<li>{e(w)}</li>' for w in r.quality_warnings)}</ul>"
         f"<h2>Why this model</h2><p>{e(report.model_level.model_name)} {e(report.model_level.version)}; "

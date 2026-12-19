@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
+import pandas as pd
 from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import PlainTextResponse, Response
 from slowapi import Limiter
@@ -265,13 +266,39 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
             headers={"Content-Disposition": 'attachment; filename="predictions.csv"'},
         )
 
-    @r.get("/v1/results/xlsx")
-    def results_xlsx(request: Request) -> Response:
-        need(request, "admin")
+    @r.get("/v1/results/videos")
+    def results_videos(request: Request) -> dict[str, Any]:
+        """Label and honest out-of-fold score for every training video."""
+        need(request, "user")
+        path = deps.work_dir / "results" / "videos_oof.csv"
+        if not path.exists():
+            raise NotFound("The per-video results have not been generated yet.")
+        rows = pd.read_csv(path).to_dict(orient="records")
+        meta_path = path.with_suffix(".meta.json")
+        meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+        return {
+            "rows": rows,
+            "thresholds": meta.get("thresholds", [cfg.verdict.low, cfg.verdict.high]),
+            "model_version": meta.get("model_version"),
+            "current_version": deps.registry.current(),
+        }
+
+    def _video_rows() -> list[dict[str, Any]] | None:
+        path = deps.work_dir / "results" / "videos_oof.csv"
+        if not path.exists():
+            return None
+        rows: list[dict[str, Any]] = pd.read_csv(path).to_dict(orient="records")
+        return rows
+
+    def _xlsx(with_batch: bool) -> Response:
         cur = deps.registry.current()
         manifest = deps.registry.manifest(cur) if cur else None
         rep = deps.work_dir / "batch" / "batch_report.json"
-        batch = json.loads(rep.read_text(encoding="utf-8")) if rep.exists() else None
+        batch = (
+            json.loads(rep.read_text(encoding="utf-8"))
+            if with_batch and rep.exists()
+            else None
+        )
         th = (manifest or {}).get("thresholds")
         if isinstance(th, dict):
             low, high = float(th["low"]), float(th["high"])
@@ -280,12 +307,24 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
         else:
             low, high = cfg.verdict.low, cfg.verdict.high
         return Response(
-            results_workbook(manifest, batch, low, high),
+            results_workbook(manifest, batch, low, high, _video_rows()),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
                 "Content-Disposition": 'attachment; filename="truthlens_results.xlsx"'
             },
         )
+
+    @r.get("/v1/results/xlsx")
+    def results_xlsx(request: Request) -> Response:
+        """Everything: model summary, comparison, batch predictions and all videos."""
+        need(request, "admin")
+        return _xlsx(with_batch=True)
+
+    @r.get("/v1/results/videos/xlsx")
+    def results_videos_xlsx(request: Request) -> Response:
+        """Model summary, comparison and the per-video results (no test predictions)."""
+        need(request, "user")
+        return _xlsx(with_batch=False)
 
     _ = has_video_magic  # re-exported for tests
     return r

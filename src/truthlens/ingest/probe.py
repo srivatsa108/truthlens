@@ -22,7 +22,7 @@ def _fraction(text: str) -> float:
 def probe(path: Path, timeout_s: int) -> VideoMeta:
     """Read container and stream facts; raises DecodeError on unreadable files."""
     argv = [
-        "ffprobe", "-v", "error", "-count_frames", "-print_format", "json",
+        "ffprobe", "-v", "error", "-count_packets", "-print_format", "json",
         "-show_format", "-show_streams", str(path),
     ]  # fmt: skip
     try:
@@ -45,7 +45,7 @@ def probe(path: Path, timeout_s: int) -> VideoMeta:
     v = video[0]
     fmt = info.get("format", {})
     duration = float(fmt.get("duration") or v.get("duration") or 0.0)
-    n_frames = int(v.get("nb_read_frames") or v.get("nb_frames") or 0)
+    n_frames = int(v.get("nb_read_packets") or v.get("nb_frames") or 0)
     fps = _fraction(v.get("avg_frame_rate", "0/1")) or _fraction(
         v.get("r_frame_rate", "0/1")
     )

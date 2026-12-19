@@ -1,0 +1,13 @@
+{
+  "face_only_haar": {
+    "heldout_auc": 0.0,
+    "heldout_acc": 0.0,
+    "rotation_aucs": [],
+    "rotation_mean": 0.0,
+    "rotation_std": 0.0,
+    "rotation_accs": [],
+    "oof_brier": 0.0,
+    "verdict": "UNAVAILABLE",
+    "notes": "cv2.CascadeClassifier not present in installed opencv-python-headless build"
+  }
+}

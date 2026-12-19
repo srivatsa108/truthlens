@@ -61,24 +61,47 @@ class VariantSpec:
 VARIANTS: tuple[VariantSpec, ...] = (
     # Reference matching cnn_v2a setup (standard scaler, raw mean-pool, no src balance)
     VariantSpec(
-        "v3_emb_std_cal", "emb", l2_norm=False, include_temporal=False,
-        scaler_kind="standard", source_balanced=False, calibrate=True,
+        "v3_emb_std_cal",
+        "emb",
+        l2_norm=False,
+        include_temporal=False,
+        scaler_kind="standard",
+        source_balanced=False,
+        calibrate=True,
     ),
     VariantSpec(
-        "v3_emb_l2_srcbal", "emb", l2_norm=True, include_temporal=False,
-        scaler_kind="center_l2", source_balanced=True, calibrate=True,
+        "v3_emb_l2_srcbal",
+        "emb",
+        l2_norm=True,
+        include_temporal=False,
+        scaler_kind="center_l2",
+        source_balanced=True,
+        calibrate=True,
     ),
     VariantSpec(
-        "v3_emb_temporal_srcbal", "emb", l2_norm=True, include_temporal=True,
-        scaler_kind="center_l2", source_balanced=True, calibrate=True,
+        "v3_emb_temporal_srcbal",
+        "emb",
+        l2_norm=True,
+        include_temporal=True,
+        scaler_kind="center_l2",
+        source_balanced=True,
+        calibrate=True,
     ),
     VariantSpec(
-        "v3_forensic_srcbal", "forensic", scaler_kind="standard",
-        source_balanced=True, calibrate=True,
+        "v3_forensic_srcbal",
+        "forensic",
+        scaler_kind="standard",
+        source_balanced=True,
+        calibrate=True,
     ),
     VariantSpec(
-        "v3_emb_std_srcbal", "emb", l2_norm=True, include_temporal=False,
-        scaler_kind="standard", source_balanced=True, calibrate=True,
+        "v3_emb_std_srcbal",
+        "emb",
+        l2_norm=True,
+        include_temporal=False,
+        scaler_kind="standard",
+        source_balanced=True,
+        calibrate=True,
     ),
 )
 
@@ -121,7 +144,9 @@ def _eval_on_folds(
     aucs: list[float] = []
     for k, (tr, te) in enumerate(folds):
         branch = fit_linear_branch(
-            x[tr], y[tr], [src[int(i)] for i in tr],
+            x[tr],
+            y[tr],
+            [src[int(i)] for i in tr],
             scaler_kind=spec.scaler_kind,
             source_balanced=spec.source_balanced,
             calibrate=spec.calibrate,
@@ -152,21 +177,29 @@ def _nested_fusion_fit_predict(
     for j, (itr, iva) in enumerate(in_splits):
         gi = [g_tr[int(i)] for i in itr]
         be = fit_linear_branch(
-            x_e_tr[itr], y_tr[itr], gi,
+            x_e_tr[itr],
+            y_tr[itr],
+            gi,
             scaler_kind=emb_spec.scaler_kind,
             source_balanced=emb_spec.source_balanced,
             calibrate=emb_spec.calibrate,
             seed=seed + j,
         )
         bf = fit_linear_branch(
-            x_f_tr[itr], y_tr[itr], gi,
+            x_f_tr[itr],
+            y_tr[itr],
+            gi,
             scaler_kind=for_spec.scaler_kind,
             source_balanced=for_spec.source_balanced,
             calibrate=for_spec.calibrate,
             seed=seed + j,
         )
-        p_e_oof[iva] = np.clip(be.predict(x_e_tr[iva], calibrate=emb_spec.calibrate), CLIP_LO, CLIP_HI)
-        p_f_oof[iva] = np.clip(bf.predict(x_f_tr[iva], calibrate=for_spec.calibrate), CLIP_LO, CLIP_HI)
+        p_e_oof[iva] = np.clip(
+            be.predict(x_e_tr[iva], calibrate=emb_spec.calibrate), CLIP_LO, CLIP_HI
+        )
+        p_f_oof[iva] = np.clip(
+            bf.predict(x_f_tr[iva], calibrate=for_spec.calibrate), CLIP_LO, CLIP_HI
+        )
 
     ok = np.isfinite(p_e_oof) & np.isfinite(p_f_oof)
     fus = fit_score_fusion(
@@ -177,21 +210,29 @@ def _nested_fusion_fit_predict(
         alpha=0.5,
     )
     be_full = fit_linear_branch(
-        x_e_tr, y_tr, g_tr,
+        x_e_tr,
+        y_tr,
+        g_tr,
         scaler_kind=emb_spec.scaler_kind,
         source_balanced=emb_spec.source_balanced,
         calibrate=emb_spec.calibrate,
         seed=seed,
     )
     bf_full = fit_linear_branch(
-        x_f_tr, y_tr, g_tr,
+        x_f_tr,
+        y_tr,
+        g_tr,
         scaler_kind=for_spec.scaler_kind,
         source_balanced=for_spec.source_balanced,
         calibrate=for_spec.calibrate,
         seed=seed,
     )
-    pe_te = np.clip(be_full.predict(x_e_te, calibrate=emb_spec.calibrate), CLIP_LO, CLIP_HI)
-    pf_te = np.clip(bf_full.predict(x_f_te, calibrate=for_spec.calibrate), CLIP_LO, CLIP_HI)
+    pe_te = np.clip(
+        be_full.predict(x_e_te, calibrate=emb_spec.calibrate), CLIP_LO, CLIP_HI
+    )
+    pf_te = np.clip(
+        bf_full.predict(x_f_te, calibrate=for_spec.calibrate), CLIP_LO, CLIP_HI
+    )
     p_out = np.clip(
         predict_score_fusion(fus, np.column_stack([pe_te, pf_te])), CLIP_LO, CLIP_HI
     )
@@ -199,7 +240,9 @@ def _nested_fusion_fit_predict(
     return p_out, weights
 
 
-def _print_sources(items: list[LabeledVideo], idx: NDArray[np.int_], p: NDArray[np.float64]) -> None:
+def _print_sources(
+    items: list[LabeledVideo], idx: NDArray[np.int_], p: NDArray[np.float64]
+) -> None:
     sub = [items[int(i)] for i in idx]
     for s in sorted({source_group(i.name, i.label) for i in sub}):
         mask = np.array([source_group(i.name, i.label) == s for i in sub])
@@ -268,8 +311,15 @@ def main() -> int:
     fus_tr_aucs: list[float] = []
     for k, (tr, te) in enumerate(tr_folds):
         pf, _ = _nested_fusion_fit_predict(
-            x_best[tr], x_for[tr], y[tr], [src[int(i)] for i in tr],
-            x_best[te], x_for[te], best_emb_spec, foren_spec, seed=k,
+            x_best[tr],
+            x_for[tr],
+            y[tr],
+            [src[int(i)] for i in tr],
+            x_best[te],
+            x_for[te],
+            best_emb_spec,
+            foren_spec,
+            seed=k,
         )
         fus_tr_oof[te] = pf
         fus_tr_aucs.append(safe_auc(y[te], pf))
@@ -301,13 +351,17 @@ def main() -> int:
         x = _features_for(spec, emb, foren)
         oof_full, _, _, _ = _eval_on_folds(x, y, src, full_folds, spec)
         br_h = fit_linear_branch(
-            x[train], y[train], [src[int(i)] for i in train],
+            x[train],
+            y[train],
+            [src[int(i)] for i in train],
             scaler_kind=spec.scaler_kind,
             source_balanced=spec.source_balanced,
             calibrate=spec.calibrate,
             seed=0,
         )
-        held = np.clip(br_h.predict(x[test], calibrate=spec.calibrate), CLIP_LO, CLIP_HI)
+        held = np.clip(
+            br_h.predict(x[test], calibrate=spec.calibrate), CLIP_LO, CLIP_HI
+        )
         full_oofs[spec.name] = oof_full
         held_preds[spec.name] = held
         rep = summarize(y, held, test, oof_full, full_folds)
@@ -322,22 +376,41 @@ def main() -> int:
             flush=True,
         )
         print(f"  OOF overall: {omet.fmt()}", flush=True)
-        print(f"  best_alpha={br_h.best_alpha} inner_auc={br_h.inner_auc:.3f} platt={br_h.platt}", flush=True)
+        print(
+            f"  best_alpha={br_h.best_alpha} inner_auc={br_h.inner_auc:.3f} platt={br_h.platt}",
+            flush=True,
+        )
         if spec.name == best_emb_name:
             save_scores(HERE / "work" / "scores" / "cnn_v3.npz", keys, held, oof_full)
         if spec.name == foren_spec.name:
-            save_scores(HERE / "work" / "scores" / "forensic_v3.npz", keys, held, oof_full)
+            save_scores(
+                HERE / "work" / "scores" / "forensic_v3.npz", keys, held, oof_full
+            )
 
     # Full strictly-nested evaluation of fusion (best_emb + forensic)
     held_fus, w_fus = _nested_fusion_fit_predict(
-        x_best[train], x_for[train], y[train], [src[int(i)] for i in train],
-        x_best[test], x_for[test], best_emb_spec, foren_spec, seed=0,
+        x_best[train],
+        x_for[train],
+        y[train],
+        [src[int(i)] for i in train],
+        x_best[test],
+        x_for[test],
+        best_emb_spec,
+        foren_spec,
+        seed=0,
     )
     oof_fus = np.full(len(y), np.nan, dtype=np.float64)
     for k, (tr, te) in enumerate(full_folds):
         pk, _ = _nested_fusion_fit_predict(
-            x_best[tr], x_for[tr], y[tr], [src[int(i)] for i in tr],
-            x_best[te], x_for[te], best_emb_spec, foren_spec, seed=k,
+            x_best[tr],
+            x_for[tr],
+            y[tr],
+            [src[int(i)] for i in tr],
+            x_best[te],
+            x_for[te],
+            best_emb_spec,
+            foren_spec,
+            seed=k,
         )
         oof_fus[te] = pk
 

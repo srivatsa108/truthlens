@@ -49,7 +49,11 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         openapi_url=None,
         debug=False,
     )
-    guard = AuthGuard(deps.settings.user_key, deps.settings.admin_key)
+    guard = AuthGuard(
+        deps.settings.user_key,
+        deps.settings.admin_key,
+        deps.settings.auth_disabled,
+    )
     limiter = Limiter(key_func=get_remote_address, default_limits=["240/minute"])
     app.state.limiter = limiter
     app.state.deps = deps

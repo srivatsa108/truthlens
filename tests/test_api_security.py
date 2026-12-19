@@ -12,7 +12,7 @@ from tests.conftest import ADMIN_KEY, USER_KEY
 from truthlens.api.main import create_app
 from truthlens.bootstrap import Deps
 from truthlens.config import AppConfig, load_config
-from truthlens.errors import ConfigError
+from truthlens.errors import AuthRequired, ConfigError
 from truthlens.ingest.validator import (
     has_video_magic,
     safe_display_name,
@@ -245,3 +245,12 @@ def test_settings_accept_plain_and_prefixed_path_names(
     assert (
         s.data_root == tmp_path / "plain data" and s.test_dir == tmp_path / "prefixed"
     )
+
+
+def test_demo_switch_serves_everyone_as_admin() -> None:
+    from truthlens.api.security import AuthGuard
+
+    assert AuthGuard("u" * 32, "a" * 32, disabled=True).role_for(None, "c") == "admin"
+    guard = AuthGuard("u" * 32, "a" * 32)
+    with pytest.raises(AuthRequired):
+        guard.role_for(None, "c")

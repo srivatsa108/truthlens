@@ -68,6 +68,12 @@ class ApiClient:
     def model_summary(self) -> dict[str, Any]:
         return self._call("GET", "/v1/model-summary").json()  # type: ignore[no-any-return]
 
+    def video_results_xlsx(self) -> bytes:
+        return self._call("GET", "/v1/results/videos/xlsx").content
+
+    def video_results(self) -> dict[str, Any]:
+        return self._call("GET", "/v1/results/videos").json()  # type: ignore[no-any-return]
+
     def models(self) -> dict[str, Any]:
         return self._call("GET", "/v1/models").json()  # type: ignore[no-any-return]
 

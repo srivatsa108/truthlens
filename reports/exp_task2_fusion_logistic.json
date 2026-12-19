@@ -1,0 +1,104 @@
+{
+  "v0003_ref": {
+    "heldout_auc": 1.0,
+    "heldout_acc": 0.875,
+    "rotation_aucs": [
+      1.0,
+      0.9841,
+      0.9404,
+      0.9539
+    ],
+    "rotation_mean": 0.9696,
+    "rotation_std": 0.0236,
+    "rotation_accs": [
+      1.0,
+      0.8816,
+      0.8354,
+      0.8205
+    ],
+    "oof_brier": 0.0902,
+    "notes": "Shipped multiscale EfficientNet-B0 baseline"
+  },
+  "logistic_a_std": {
+    "heldout_auc": 0.9556,
+    "heldout_acc": 0.5125,
+    "rotation_aucs": [
+      1.0,
+      1.0,
+      0.8115,
+      0.6375
+    ],
+    "rotation_mean": 0.8623,
+    "rotation_std": 0.1509,
+    "rotation_accs": [
+      0.9747,
+      0.75,
+      0.7848,
+      0.5
+    ],
+    "oof_brier": 0.205,
+    "notes": "32 hand-crafted features, LogisticRegression, inner-CV alpha=30.0, Platt calibrated, srcbal=False"
+  },
+  "logistic_a_srcbal": {
+    "heldout_auc": 0.6791,
+    "heldout_acc": 0.5125,
+    "rotation_aucs": [
+      1.0,
+      1.0,
+      0.7888,
+      0.6
+    ],
+    "rotation_mean": 0.8472,
+    "rotation_std": 0.1667,
+    "rotation_accs": [
+      1.0,
+      0.8158,
+      0.7468,
+      0.5
+    ],
+    "oof_brier": 0.2138,
+    "notes": "32 hand-crafted features, LogisticRegression, inner-CV alpha=0.03, Platt calibrated, srcbal=True"
+  },
+  "stack_v0003_logistic_a": {
+    "heldout_auc": 0.9631,
+    "heldout_acc": 0.5,
+    "rotation_aucs": [
+      1.0,
+      0.8816,
+      0.7535,
+      0.5375
+    ],
+    "rotation_mean": 0.7932,
+    "rotation_std": 0.1714,
+    "rotation_accs": [
+      1.0,
+      0.8816,
+      0.7848,
+      0.5
+    ],
+    "oof_brier": 0.2219,
+    "notes": "Nested logistic stacker on inner OOF; weights(cnn, hc, b)=(0.101, 1.035, 0.468)",
+    "verdict": "REJECT (rule 6)"
+  },
+  "stack_v0003_logistic_a_srcbal": {
+    "heldout_auc": 0.5875,
+    "heldout_acc": 0.5125,
+    "rotation_aucs": [
+      1.0,
+      0.8816,
+      0.7327,
+      0.6625
+    ],
+    "rotation_mean": 0.8192,
+    "rotation_std": 0.131,
+    "rotation_accs": [
+      0.962,
+      0.8816,
+      0.7215,
+      0.5
+    ],
+    "oof_brier": 0.2342,
+    "notes": "Nested logistic stacker on inner OOF; weights(cnn, hc, b)=(0.034, 1.210, 0.370)",
+    "verdict": "REJECT (rule 6)"
+  }
+}

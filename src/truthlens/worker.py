@@ -2,7 +2,8 @@
 
 Usage: python -m truthlens.worker <mode> <video-path>
 Modes: features (cached, for batch and training), detect (features plus
-thumbnails and per-frame stats), stability (features of mild perturbed copies).
+thumbnails and per-frame stats), stability (features of mild perturbed copies),
+cnn_frames (the evenly spaced frames the CNN model was trained on).
 Prints one JSON object to stdout and nothing else.
 """
 
@@ -18,12 +19,15 @@ from typing import Any
 import cv2
 import numpy as np
 
+from truthlens.cnn.crops import read_square_crops
+from truthlens.cnn.frames import CNN_FRAMES, CNN_SIZE, read_frames
 from truthlens.config import AppConfig, Settings, load_config
 from truthlens.domain.models import Frame, SampledVideo
 from truthlens.errors import TruthLensError
 from truthlens.features import registry
 from truthlens.features.base import gray
 from truthlens.features.pipeline import FeaturePipeline
+from truthlens.ingest.probe import check_caps, probe
 
 THUMB = (108, 192)
 
@@ -80,7 +84,34 @@ def perturbations(video: SampledVideo) -> list[tuple[str, SampledVideo]]:
     ]
 
 
+def cnn_frames(path: Path, cfg: AppConfig) -> dict[str, Any]:
+    """Probe, enforce the upload caps, then decode the model's frames."""
+    check_caps(probe(path, cfg.limits.ffprobe_timeout_s), cfg)
+    frames = read_frames(path, CNN_FRAMES, CNN_SIZE)
+    return {
+        "shape": list(frames.shape),
+        "frames_b64": base64.b64encode(frames.tobytes()).decode(),
+    }
+
+
+def cnn_multiscale(path: Path, cfg: AppConfig) -> dict[str, Any]:
+    """Probe, enforce caps, then decode 160 px global frames and 2-crop 224 px squares."""
+    check_caps(probe(path, cfg.limits.ffprobe_timeout_s), cfg)
+    frames = read_frames(path, CNN_FRAMES, CNN_SIZE)
+    crops = read_square_crops(path, CNN_FRAMES, 224)
+    return {
+        "shape": list(frames.shape),
+        "frames_b64": base64.b64encode(frames.tobytes()).decode(),
+        "crops_shape": list(crops.shape),
+        "crops_b64": base64.b64encode(crops.tobytes()).decode(),
+    }
+
+
 def run(mode: str, path: Path, cfg: AppConfig, settings: Settings) -> dict[str, Any]:
+    if mode == "cnn_frames":
+        return cnn_frames(path, cfg)
+    if mode == "cnn_multiscale":
+        return cnn_multiscale(path, cfg)
     extractors = registry.build(cfg.features.enabled, cfg.features.use_metadata)
     cache = settings.cache_dir if mode == "features" else None
     pipe = FeaturePipeline(cfg, extractors, cache)
@@ -107,7 +138,13 @@ def run(mode: str, path: Path, cfg: AppConfig, settings: Settings) -> dict[str, 
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[1] not in {"features", "detect", "stability"}:
+    if len(argv) != 3 or argv[1] not in {
+        "features",
+        "detect",
+        "stability",
+        "cnn_frames",
+        "cnn_multiscale",
+    }:
         print(json.dumps({"error": "bad arguments"}))
         return 2
     try:

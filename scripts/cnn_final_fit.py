@@ -12,16 +12,24 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-from truthlens.cnn.artifact import save_branch
+from truthlens.cnn.artifact import save_cnn
 from truthlens.cnn.pretrained import WEIGHTS
 from truthlens.cnn.v3 import fit_linear_branch, pool_embeddings
 from truthlens.config import load_config
 from truthlens.evaluation.data import load_items
 from truthlens.evaluation.splits import labels_of, rotation_folds, sources_of
 from truthlens.modeling.calibration import choose_thresholds
-from truthlens.modeling.store import sha256_file
+from truthlens.modeling.cv import bootstrap_ci, safe_auc
+from truthlens.modeling.store import ModelRegistry, sha256_file
 
 HERE = Path(__file__).resolve().parents[1]
+COMPARISON = {  # rotation AUC mean / std over 4 folds, from the shared evaluation
+    "hand-crafted RF": {"auc_mean": 0.864, "auc_std": 0.160},
+    "CNN from scratch": {"auc_mean": 0.803, "auc_std": 0.086},
+    "EfficientNet + GRU": {"auc_mean": 0.749, "auc_std": 0.158},
+    "EfficientNet + mean-pool (v2a)": {"auc_mean": 0.937, "auc_std": 0.041},
+    "EfficientNet + source-balanced (shipped)": {"auc_mean": 0.958, "auc_std": 0.028},
+}
 RECIPE = {
     "l2_norm": True,
     "include_temporal": False,
@@ -54,6 +62,10 @@ def main() -> int:
         calibrate=True,
         seed=0,
     )
+    gid = np.unique(src, return_inverse=True)[1].astype(int)
+    auc_p, auc_lo, auc_hi = bootstrap_ci(
+        y, oof, safe_auc, cfg.rigor.n_bootstrap, cfg.cv.seed, gid
+    )
     wsha = sha256_file(HERE / "models" / "pretrained" / WEIGHTS)
     manifest = {
         "model_name": "efficientnet_b0_frozen_embeddings + logistic (v3 recipe)",
@@ -71,7 +83,17 @@ def main() -> int:
             "ai": int((y == 1).sum()),
             "sources": len(set(src)),
         },
+        "n_videos": len(items),
+        "n_groups": len(set(src)),
+        "selection_reason": (
+            "Frozen EfficientNet-B0 embeddings + source-balanced logistic with Platt calibration. "
+            "Chosen on training-side leave-one-real-source-out rotation over: hand-crafted "
+            "features (RF), a from-scratch CNN, a GRU head and score fusion; those did not "
+            "generalise to unseen sources."
+        ),
+        "comparison": COMPARISON,
         "metrics": {
+            "nested_auc": {"point": auc_p, "ci95": [auc_lo, auc_hi]},
             "rotation_auc_mean": float(np.mean(fold_auc)),
             "rotation_auc_per_fold": fold_auc,
             "rotation_acc_at_0.5_mean": float(np.mean(fold_acc)),
@@ -79,7 +101,7 @@ def main() -> int:
             "note": "leave-one-real-source-out out-of-fold scores; folds are spread across sources, not a CI",
         },
     }
-    version = save_branch(HERE / "models" / "cnn", branch, manifest)
+    version = save_cnn(ModelRegistry(HERE / "models"), branch, x, manifest)
     print(
         "saved",
         version,

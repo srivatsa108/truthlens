@@ -157,7 +157,7 @@ def batch_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
     if not files:
         raise ConfigError("No videos were found in that folder.")
     service = deps.service()
-    version = service.bundle.version  # raises ModelUnavailable when there is no model
+    version = service.version  # raises ModelUnavailable when there is no model
     out_dir = deps.work_dir / "batch"
     out_dir.mkdir(parents=True, exist_ok=True)
     partial_path = out_dir / f"partial_{folder}.json"
@@ -172,8 +172,7 @@ def batch_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
 
     def score(path: Path) -> dict[str, Any]:
         try:
-            feats = deps.backend.analyze(path, "features")["features"]
-            return {"status": "ok", "p_fake": service.p_fake(feats)}
+            return {"status": "ok", "p_fake": service.score_video(path)}
         except TruthLensError as exc:
             return {"status": "failed", "p_fake": neutral, "reason": exc.message}
 

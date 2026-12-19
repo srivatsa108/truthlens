@@ -163,8 +163,13 @@ def results_workbook(
     batch: dict[str, Any] | None,
     low: float,
     high: float,
+    videos: list[dict[str, Any]] | None = None,
 ) -> bytes:
-    """Summary, model comparison and predictions, from the saved manifest and batch report."""
+    """Summary, model comparison and predictions, from the saved manifest and batch report.
+
+    With `videos` (label, source, out-of-fold score per labelled video) it also adds the
+    "All videos" and "By source" sheets.
+    """
     summary: list[list[Cell]] = [["Item", "Value"]]
     comparison: list[list[Cell]] = [
         [
@@ -224,6 +229,68 @@ def results_workbook(
                 "likely real" if p < low else "likely AI" if p > high else "uncertain"
             )
             predictions.append([it["name"], round(p, 6), verdict, it["status"]])
-    return build_workbook(
-        {"Summary": summary, "Model comparison": comparison, "Predictions": predictions}
-    )
+    sheets: dict[str, Sequence[Sequence[Cell]]] = {
+        "Summary": summary,
+        "Model comparison": comparison,
+        "Predictions": predictions,
+    }
+    if videos:
+        sheets["All videos"] = _video_rows(videos)
+        sheets["By source"] = _source_rows(videos)
+    return build_workbook(sheets)
+
+
+def _video_rows(videos: list[dict[str, Any]]) -> list[list[Cell]]:
+    rows: list[list[Cell]] = [
+        [
+            "filename",
+            "true label",
+            "source",
+            "AI score (out-of-fold)",
+            "verdict",
+            "outcome",
+        ]
+    ]
+    for v in videos:
+        rows.append(
+            [
+                v["filename"],
+                v["label"],
+                v["source"],
+                round(float(v["p_fake"]), 4),
+                v["verdict"],
+                v["outcome"],
+            ]
+        )
+    return rows
+
+
+def _source_rows(videos: list[dict[str, Any]]) -> list[list[Cell]]:
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for v in videos:
+        groups.setdefault((v["label"], v["source"]), []).append(v)
+    rows: list[list[Cell]] = [
+        [
+            "true label",
+            "source",
+            "videos",
+            "mean AI score",
+            "share correct",
+            "wrong",
+            "uncertain",
+        ]
+    ]
+    for (label, source), vs in sorted(groups.items()):
+        n = len(vs)
+        rows.append(
+            [
+                label,
+                source,
+                n,
+                round(sum(float(v["p_fake"]) for v in vs) / n, 3),
+                round(sum(v["outcome"] == "correct" for v in vs) / n, 3),
+                sum(v["outcome"] == "wrong" for v in vs),
+                sum(v["outcome"] == "uncertain" for v in vs),
+            ]
+        )
+    return rows
