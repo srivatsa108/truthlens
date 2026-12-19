@@ -100,10 +100,18 @@ def _show(res: dict[str, Any]) -> None:
 
 
 def _how_it_works() -> None:
-    cols = st.columns(3)
-    for col, (title, body) in zip(cols, HOW_IT_WORKS, strict=True):
+    cols = st.columns(3, gap="medium")
+    for idx, (col, (title, body)) in enumerate(
+        zip(cols, HOW_IT_WORKS, strict=True), start=1
+    ):
+        clean_title = title.split(". ", 1)[-1]
         col.markdown(
-            f'<div class="tl-step"><b>{title}</b>{body}</div>', unsafe_allow_html=True
+            f'<div class="tl-step">'
+            f'<span class="tl-step-num">Step 0{idx}</span>'
+            f"<b>{clean_title}</b>"
+            f"<p>{body}</p>"
+            f"</div>",
+            unsafe_allow_html=True,
         )
 
 

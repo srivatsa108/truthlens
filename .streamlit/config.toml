@@ -1,15 +1,10 @@
-# Local UI settings. Light and dark themes are switchable from the app menu (top right).
+# Local UI settings. Default dark theme matched to the 3D glass hero.
 [browser]
 gatherUsageStats = false
 
-[theme.light]
-primaryColor = "#4f46e5"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f1f3f8"
-textColor = "#1b1f2a"
-
-[theme.dark]
+[theme]
+base = "dark"
 primaryColor = "#818cf8"
-backgroundColor = "#12141a"
-secondaryBackgroundColor = "#1c2029"
-textColor = "#e8eaf0"
+backgroundColor = "#070b14"
+secondaryBackgroundColor = "#0f172a"
+textColor = "#e2e8f0"

@@ -26,9 +26,9 @@ enabled = ["temporal", "frequency", "noise", "color", "compression"]
 use_metadata = false
 
 [cv]
-grouping = "metadata_cluster"   # metadata_cluster | filename | manual
+grouping = "filename"          # metadata_cluster | filename | manual
 n_groups = 12
-n_splits = 5
+n_splits = 4
 n_repeats = 3
 seed = 42
 

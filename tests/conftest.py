@@ -31,7 +31,9 @@ def cfg(full_cfg: AppConfig) -> AppConfig:
     """Same settings as production, with a smaller search so tests stay fast."""
     raw = full_cfg.model_dump()
     raw["model"].update(
-        search_budget=3, n_estimators=60, candidates=["logistic", "tree", "rf", "gb"]
+        search_budget=3,
+        n_estimators=60,
+        candidates=["logistic", "tree", "rf", "gb", "mlp"],
     )
     raw["rigor"].update(n_bootstrap=60, n_permutations=5)
     raw["cv"].update(n_repeats=2, n_splits=3, n_groups=6)

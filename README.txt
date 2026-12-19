@@ -1,8 +1,9 @@
 TruthLens: Real or AI? Detecting synthetic videos
 =================================================
 
-Team:     Team name to be completed at submission
-Members:  Member and SRN details to be completed at submission
+Team:     Gradient Debuggers
+Members:  Srivatsa Shashikumar Rao (PES1PGX25CS072)
+          V Bhargavaramakrishna (PES1PGX25CS076)
 Contact:  Institutional email to be completed at submission
 
 WHAT IT DOES
@@ -125,7 +126,7 @@ a Detect result with the Justification Report, and the Batch page after validati
 
 PACKAGING
 ---------
-       make verify && make package TEAM=YourTeamName
+       make verify && make package TEAM=Gradient_Debuggers
 (make verify runs the gates described in docs/VERIFICATION.md; add WITH_DOCS=1 after training.)
 The script refuses to build the ZIP if a video, .env file or secret-like text is present.
 Do not include the supplied videos in the ZIP.
