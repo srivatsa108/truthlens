@@ -144,34 +144,82 @@ def _table(branch: dict[str, dict[str, Any]]) -> pd.DataFrame:
     )
 
 
+def _zone() -> tuple[float, float]:
+    """The shipped model's own thresholds (low, high), read from its manifest."""
+    try:
+        m = json.loads(
+            (REPORTS.parent / "models" / "current" / "manifest.json").read_text()
+        )
+        return float(m["thresholds"]["low"]), float(m["thresholds"]["high"])
+    except (OSError, KeyError, ValueError):
+        return 0.35, 0.65
+
+
+def _verdict(p: float) -> str:
+    """Same rule as the model: below low is real, above high is AI, else uncertain."""
+    low, high = _zone()
+    if p < low:
+        return "Real"
+    return "AI generated" if p > high else "Uncertain"
+
+
 def _test_predictions() -> None:
-    """Download the scored test clips (made once, with the final model)."""
+    """Show the scored test clips with a verdict, and offer downloads."""
     root = REPORTS.parent
     xlsx, csv_path = root / "testdata_predictions.xlsx", root / "predictions.csv"
-    if not (xlsx.exists() or csv_path.exists()):
+    if not csv_path.exists():
         return
-    with st.expander("Test clip predictions (download)"):
-        st.caption(
-            "The 40 unlabelled test clips, scored once with the final model. "
-            "Verdict zones: likely AI at 0.65 or above, likely real at 0.35 or below, "
-            "uncertain in between. Accuracy on these clips is not known."
+    df = pd.read_csv(csv_path)
+    df["verdict"] = df["p_fake"].astype(float).map(_verdict)
+    st.subheader("Test clip results")
+    st.caption(
+        "The 40 unlabelled test clips, scored once with the final model. "
+        "AI generated at 0.65 or above, real at 0.35 or below, uncertain in between. "
+        "The true labels are not known, so this is not an accuracy."
+    )
+    counts = df["verdict"].value_counts()
+    a, b, c, d = st.columns(4)
+    a.metric("Clips scored", len(df))
+    b.metric("AI generated", int(counts.get("AI generated", 0)))
+    c.metric("Uncertain", int(counts.get("Uncertain", 0)))
+    d.metric("Real", int(counts.get("Real", 0)))
+    st.bar_chart(df.sort_values("p_fake").set_index("filename")["p_fake"], height=260)
+    st.dataframe(
+        df.sort_values("p_fake", ascending=False),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "filename": "Clip",
+            "p_fake": st.column_config.ProgressColumn(
+                "Chance AI", min_value=0.0, max_value=1.0, format="%.3f"
+            ),
+            "verdict": "Verdict",
+        },
+    )
+    left, mid, right = st.columns(3)
+    left.download_button(
+        "Download with verdict (.csv)",
+        df.to_csv(index=False).encode(),
+        "predictions_with_verdict.csv",
+        "text/csv",
+    )
+    if xlsx.exists():
+        mid.download_button(
+            "Download Excel (.xlsx)",
+            xlsx.read_bytes(),
+            "testdata_predictions.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-        left, right = st.columns(2)
-        if xlsx.exists():
-            left.download_button(
-                "Download Excel (.xlsx)",
-                xlsx.read_bytes(),
-                "testdata_predictions.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
-        if csv_path.exists():
-            right.download_button(
-                "Download predictions.csv",
-                csv_path.read_bytes(),
-                "predictions.csv",
-                "text/csv",
-            )
-            st.dataframe(pd.read_csv(csv_path), hide_index=True, width="stretch")
+    right.download_button(
+        "Submission file (predictions.csv)",
+        csv_path.read_bytes(),
+        "predictions.csv",
+        "text/csv",
+    )
+    st.caption(
+        "predictions.csv is the exact file the brief asks for (filename, p_fake only). "
+        "The verdict version is for reading."
+    )
 
 
 def render(client: object | None = None) -> None:
