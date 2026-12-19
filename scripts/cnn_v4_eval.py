@@ -14,7 +14,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("v3eval", HERE / "scripts" / "cnn_v3_eval.py")
+_spec = importlib.util.spec_from_file_location(
+    "v3eval", HERE / "scripts" / "cnn_v3_eval.py"
+)
 assert _spec and _spec.loader
 v3 = importlib.util.module_from_spec(_spec)
 sys.modules["v3eval"] = v3
@@ -55,9 +57,13 @@ def run(tag: str, emb: np.ndarray, items, y, src, save: str | None) -> dict[str,
     x = v3._features_for(best, emb, foren)
     oof, _, _, _ = v3._eval_on_folds(x, y, src, folds, best)
     br = fit_linear_branch(
-        x[train], y[train], [src[int(i)] for i in train],
-        scaler_kind=best.scaler_kind, source_balanced=best.source_balanced,
-        calibrate=best.calibrate, seed=0,
+        x[train],
+        y[train],
+        [src[int(i)] for i in train],
+        scaler_kind=best.scaler_kind,
+        source_balanced=best.source_balanced,
+        calibrate=best.calibrate,
+        seed=0,
     )
     held = np.clip(br.predict(x[test], calibrate=best.calibrate), 0.02, 0.98)
     rep = summarize(y, held, test, oof, folds)
@@ -73,18 +79,43 @@ def run(tag: str, emb: np.ndarray, items, y, src, save: str | None) -> dict[str,
         flush=True,
     )
     if save:
-        save_scores(HERE / "work" / "scores" / save, [item_key(i) for i in items], held, oof)
-    return {"auc": rep.heldout_auc, "acc": k / len(test), "rot": rep.rotation_mean, "racc": float(np.mean(rot_acc))}
+        save_scores(
+            HERE / "work" / "scores" / save, [item_key(i) for i in items], held, oof
+        )
+    return {
+        "auc": rep.heldout_auc,
+        "acc": k / len(test),
+        "rot": rep.rotation_mean,
+        "racc": float(np.mean(rot_acc)),
+    }
 
 
 def main() -> int:
     items = load_items(HERE.parent / "data", load_config())
     y, src = labels_of(items), sources_of(items)
     cache = HERE / "features_cache"
-    a = run("v3 emb (160 px squashed)", np.load(cache / "cnn_emb_effb0.npy"), items, y, src, None)
-    b = run("v4 emb (2-crop 224 px)", np.load(cache / "cnn_emb_effb0_2crop224.npy"), items, y, src, "cnn_v4.npz")
+    a = run(
+        "v3 emb (160 px squashed)",
+        np.load(cache / "cnn_emb_effb0.npy"),
+        items,
+        y,
+        src,
+        None,
+    )
+    b = run(
+        "v4 emb (2-crop 224 px)",
+        np.load(cache / "cnn_emb_effb0_2crop224.npy"),
+        items,
+        y,
+        src,
+        "cnn_v4.npz",
+    )
     wins = b["auc"] >= a["auc"] and b["rot"] >= a["rot"] and b["acc"] >= a["acc"]
-    print("VERDICT: keep v4" if wins else "VERDICT: keep v3 (v4 does not beat it on every measure)")
+    print(
+        "VERDICT: keep v4"
+        if wins
+        else "VERDICT: keep v3 (v4 does not beat it on every measure)"
+    )
     return 0
 
 

@@ -34,7 +34,11 @@ def read_square_crops(path: Path, n: int, size: int) -> Crops:
                 continue
             h, w = frame.shape[:2]
             s = min(h, w)
-            parts = (frame[:s], frame[h - s :]) if h >= w else (frame[:, :s], frame[:, w - s :])
+            parts = (
+                (frame[:s], frame[h - s :])
+                if h >= w
+                else (frame[:, :s], frame[:, w - s :])
+            )
             out.append(
                 np.stack(
                     [

@@ -26,12 +26,16 @@ def main() -> int:
     emb = FrameEmbedder(HERE / "models" / "pretrained", device())
     out = np.zeros((len(items), N, 1280), dtype=np.float32)
     with ThreadPoolExecutor(4) as pool:
-        for k, crops in enumerate(pool.map(lambda i: read_square_crops(i.path, N, SIZE), items)):
+        for k, crops in enumerate(
+            pool.map(lambda i: read_square_crops(i.path, N, SIZE), items)
+        ):
             e = emb.embed(crops.reshape(-1, SIZE, SIZE, 3)).reshape(N, 2, -1)
             out[k] = e.mean(axis=1)
             if k % 40 == 0:
                 print(f"{k}/{len(items)}", flush=True)
-    np.save(HERE / "features_cache" / "cnn_emb_effb0_2crop224.npy", out, allow_pickle=False)
+    np.save(
+        HERE / "features_cache" / "cnn_emb_effb0_2crop224.npy", out, allow_pickle=False
+    )
     print("saved", out.shape)
     return 0
 
