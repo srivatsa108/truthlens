@@ -94,7 +94,11 @@ def _load_all_experiments() -> dict[str, dict[str, Any]]:
         data = _load_json(path)
         prefix = path.stem.removeprefix("exp_")
         for k, v in data.items():
-            if not isinstance(v, dict) or "heldout_auc" not in v:
+            if (
+                not isinstance(v, dict)
+                or "heldout_auc" not in v
+                or v.get("verdict") == "UNAVAILABLE"
+            ):
                 continue
             label = f"{k} ({prefix})" if k in combined else k
             combined[label] = {**v, "source_file": path.name}
@@ -171,7 +175,9 @@ def render(client: object | None = None) -> None:
     with tab_a:
         plot_df = df.copy()
         plot_df["Band"] = plot_df["Held-out AUC"].apply(
-            lambda v: ">= 0.90" if v >= 0.90 else ("0.60–0.90" if v > 0.60 else "<= 0.60")
+            lambda v: (
+                ">= 0.90" if v >= 0.90 else ("0.60–0.90" if v > 0.60 else "<= 0.60")
+            )
         )
         chart = (
             alt.Chart(plot_df)

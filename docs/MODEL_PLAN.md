@@ -60,15 +60,30 @@ fine-tuning a full backbone (overfits on 232 training videos).
 - Agent 2 (e.g. Claude Sonnet): steps 2, 4, 5, 6, 7 (everything else). Agent 2 waits for step 3's numbers before step 4.
 - Never edit the same file at the same time; commit after each step with a clear message.
 
-## Results table (fill as you go)
-| Model | Held-out 80 AUC | Rotation AUC mean ± std | Notes |
-|---|---|---|---|
-| Metadata only (shortcut check) | not run | 0.71 (audit) | audit number, not on this evaluation (metadata extractor is off in config) |
-| A: hand-crafted + best candidate | 0.458 | 0.864 ± 0.160 | RF (best of 5 on the training-side rotation, 0.998). Fails on the held-out stand-up source (fold 4 AUC 0.609) |
-| CNN v1 (from scratch) | 0.781 | 0.803 ± 0.086 | Overfits (train loss 0.007); held-out accuracy 0.51 |
-| CNN v2a (EfficientNet-B0 + mean pool) | **0.993** | **0.937 ± 0.041** | Best. Held-out accuracy only 0.51 at the 0.5 threshold: ranking is right, scores are shifted across sources |
-| CNN v2b (EfficientNet-B0 + GRU) | 0.711 | 0.749 ± 0.158 | Worse than v2a, rejected |
-| Fusion (A + best CNN) | 0.647 | 0.862 ± 0.196 | Does **not** beat v2a on either measure, rejected. Stacker fitted on out-of-fold scores only |
+## Results table (final run)
+Rotation AUC is mean ± std over the 4 leave-one-real-source-out folds. Held-out accuracy is at the 0.5 threshold.
+
+| Model | Held-out 80 AUC | Held-out acc | Rotation AUC mean ± std | Notes |
+|---|---|---|---|---|
+| Metadata only (shortcut check) | not run | not run | 0.71 (audit) | audit number, not on this evaluation |
+| A: hand-crafted, random forest | 0.458 | n/a | 0.864 ± 0.160 | Fails on the held-out stand-up source |
+| A: hand-crafted, logistic regression | 0.956 | 0.513 | 0.862 ± 0.151 | Good ranking, scores shifted across sources (fold 4 AUC 0.64) |
+| CNN v1 (from scratch) | 0.781 | 0.51 | 0.803 ± 0.086 | Overfits (train loss 0.007) |
+| CNN v2a (EfficientNet-B0 mean pool) | 0.993 | 0.51 | 0.937 ± 0.041 | First pretrained model |
+| CNN v2b (EfficientNet-B0 + GRU) | 0.711 | n/a | 0.749 ± 0.158 | Rejected |
+| Fusion A + CNN (random forest) | 0.647 | n/a | 0.862 ± 0.196 | Rejected |
+| Fusion A (logistic) + v0003 stack | 0.963 | 0.500 | 0.793 ± 0.171 | Rejected: the hand-crafted branch drags the CNN down |
+| v0001: EfficientNet-B0, source-balanced | 0.993 | 0.738 | 0.958 ± 0.028 | |
+| v0003: EfficientNet-B0 160 px + 2-crop 224 px | 1.000 | 0.875 | 0.970 ± 0.024 | Previous shipped model |
+| Normalised 720p, 25 fps, 1.5 Mbps input | 0.984 | 0.738 | 0.943 ± 0.040 | Slightly worse; not adopted |
+| 32 frames + flip averaging (160 px) | 0.984 | 0.713 | 0.949 ± 0.033 | No gain |
+| ConvNeXt-Tiny alone | 0.971 | 0.913 | 0.973 ± 0.041 | Rejected: weakest fold 0.901 |
+| Swin-T alone | 0.997 | 0.950 | 0.922 ± 0.061 | Rejected |
+| ViT-B/16 alone | 0.993 | 0.950 | 0.969 ± 0.028 | Rejected alone |
+| **v0004: EfficientNet-B0 multiscale + ViT-B/16 (shipped)** | **1.000** | **0.925** | **0.976 ± 0.022** | Passed rule 6 over v0003 (weakest fold 0.941 vs 0.940) |
+| Face-region features | n/a | n/a | n/a | Not run: the OpenCV build here has no Haar cascade |
+
+Stress test of v0003 (80 held-out videos): AUC stays at 0.958 or above after low bitrate, 360p, 85% centre crop, greyscale and flip (greyscale 1.000), so it does not rely on colour or on file format. Scores do shift: 4 to 19% of verdicts flip under these changes, so the fixed 0.5 cut-off is the weak point, not the ranking.
 
 Std is over the 4 rotation folds (one real source each), so it is a spread across sources, not a confidence interval.
 Rotation folds that hold out the stand-up source are the hardest for every model.

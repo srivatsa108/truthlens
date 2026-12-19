@@ -10,10 +10,10 @@ import cv2
 import numpy as np
 
 from truthlens.cnn.artifact import LoadedCnn
+from truthlens.cnn.confounds import frame_shortcut_warnings, has_format_confound
 from truthlens.cnn.crops import Crops
 from truthlens.cnn.detector import CnnScore, CnnScorer
 from truthlens.cnn.frames import CNN_FRAMES, CNN_SIZE, FrameStack
-from truthlens.cnn.gradcam import frame_shortcut_warnings, has_format_confound
 from truthlens.config import AppConfig
 from truthlens.domain.interfaces import AnalysisBackend
 from truthlens.domain.models import Verdict
@@ -115,18 +115,11 @@ class CnnDetectionService:
             "report_html": render_html(report),
         }
 
-    def _verdict(self, s: CnnScore, frames: FrameStack) -> Verdict:
-        """A clip unlike the training videos never gets a confident verdict.
-
-        A dark and/or captioned clip looks like the AI reels in the training data, so a
-        "likely AI" verdict on it is held back as uncertain (the probability is unchanged).
-        """
+    def _verdict(self, s: CnnScore) -> Verdict:
+        """A clip unlike the training videos never gets a confident verdict."""
         if s.outside_training:
             return Verdict.UNCERTAIN
-        v = verdict_for(s.p_fake, *self._thr)
-        if v is Verdict.LIKELY_AI and has_format_confound(frames):
-            return Verdict.UNCERTAIN
-        return v
+        return verdict_for(s.p_fake, *self._thr)
 
     def _report(self, s: CnnScore, frames: FrameStack) -> JustificationReport:
         m = self._m.manifest
@@ -143,9 +136,10 @@ class CnnDetectionService:
         warnings = frame_shortcut_warnings(frames)
         if has_format_confound(frames) and s.p_fake >= self._thr[1]:
             warnings.append(
-                "This clip has a dark background and/or burned-in captions, like the AI "
-                "reels in the training data. The probability is shown, but the verdict is "
-                "held at uncertain because format alone can raise the AI score."
+                "This clip has a dark background and/or burned-in captions, which are common "
+                "in the AI reels of the training data. Format alone can raise the AI score, "
+                "so read the heatmap: heat on the face supports the score, heat on the "
+                "background or captions weakens it."
             )
         if spread > 0.4:
             warnings.append(
@@ -153,7 +147,7 @@ class CnnDetectionService:
             )
         return JustificationReport(
             p_fake=s.p_fake,
-            verdict=self._verdict(s, frames).value,
+            verdict=self._verdict(s).value,
             band_low=s.band[0],
             band_high=s.band[1],
             band_note=(

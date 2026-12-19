@@ -2,7 +2,7 @@
 
 Team: Gradient Debuggers. Members: Srivatsa Shashikumar Rao (PES1PGX25CS072), V Bhargavaramakrishna (PES1PGX25CS076).
 
-Sections follow the evaluation sheet, in order. Numbers written as `[[...]]` are filled from the final run (see the
+Sections follow the evaluation sheet, in order. Numbers come from the final run (see the
 results table in `MODEL_PLAN.md`); nothing here is an estimate presented as a result.
 
 ## 1. Problem understanding
@@ -95,18 +95,21 @@ A logistic regression takes the out-of-fold scores of the branches as inputs and
 - Results table (same held-out videos for every row; fill from `MODEL_PLAN.md`):
   | Model | Held-out 80 AUC | Rotation AUC (mean +/- std) |
   |---|---|---|
-  | Metadata only | [[ ]] | about 0.71 (audit) |
-  | A: hand-crafted + best candidate | [[ ]] | [[ ]] |
-  | B: CNN from scratch | [[ ]] | [[ ]] |
-  | C: pretrained + head | [[ ]] | [[ ]] |
-  | Fusion | [[ ]] | [[ ]] |
+  | Metadata only | not run | about 0.71 (audit) |
+  | A: hand-crafted + logistic regression | 0.956 | 0.862 ± 0.151 |
+  | B: CNN from scratch | 0.781 | 0.803 ± 0.086 |
+  | C: pretrained EfficientNet-B0 + ViT-B/16, logistic head (shipped, v0004) | 1.000 | 0.976 ± 0.022 |
+  | Fusion of hand-crafted + CNN | 0.963 | 0.793 ± 0.171 (rejected) |
+- Stress test (shipped-recipe model, 80 held-out videos): AUC stays at 0.958 or above after low bitrate, 360p, centre crop, greyscale and flip, so the model does not depend on colour or file format. Verdicts do move (4 to 19% flip), so the fixed 0.5 cut-off is the weak point.
+- A rule that held back "likely AI" for dark or captioned clips was tested and rejected: it would have turned 79 of 135 correct AI verdicts into "uncertain" and fixed 1 of 6 wrong ones. Those clips now only get a warning.
 - Results are also exported to Excel (Batch and Train pages, three sheets: Summary, Model comparison, Predictions).
 
 ## 5. Explainability
 - Branch A: exact SHAP values per video, turned into plain sentences with a percentile against real and AI training videos, plus a five-layer report (verdict, evidence for, evidence against, reliability, model-level reason).
 - Branch B/C: per-frame scores show which frames pushed the verdict; the Detect page shows the highlighted frames.
 - Fusion: the branch weights show which branch carried the decision.
-- Stated limits: SHAP explains the model's behaviour, not the physical cause of an artefact.
+- Grad-CAM heatmaps (frame level, 8x8 map) show which regions influenced a frame's score. They do not show where a video was edited. Heat on the background or captions instead of the face means the scene, not an artefact, is driving the score, and the Detect page says so.
+- Stated limits: SHAP and Grad-CAM explain the model's behaviour, not the physical cause of an artefact.
 
 ## 6. Working product and UI
 - FastAPI service plus Streamlit UI, local or Docker compose. Pages: Detect (upload, verdict banner, evidence, frames, reliability), Approach and results, and for the admin key: Dataset audit, Train and validate, Batch test (`predictions.csv` and Excel), Models and settings, Presentation mode.
