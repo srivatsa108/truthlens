@@ -8,10 +8,15 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 from sklearn.base import BaseEstimator
-from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import (
+    GradientBoostingClassifier,
+    RandomForestClassifier,
+    VotingClassifier,
+)
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
@@ -26,7 +31,7 @@ from truthlens.modeling.cv import (
 
 # When candidates are within one fold std of the best, prefer the first of these.
 # Random Forest first: exact SHAP, no scaling, stable on small tabular data.
-PREFERENCE = ["rf", "logistic", "tree", "gb"]
+PREFERENCE = ["rf", "logistic", "tree", "gb", "mlp", "ensemble"]
 
 Params = dict[str, Any]
 
@@ -34,6 +39,23 @@ Params = dict[str, Any]
 def make_model(
     name: str, params: Params, seed: int, n_estimators: int
 ) -> BaseEstimator:
+    if name == "ensemble":
+        estimators = [
+            (
+                "logistic",
+                make_model("logistic", default_params("logistic"), seed, n_estimators),
+            ),
+            ("tree", make_model("tree", default_params("tree"), seed, n_estimators)),
+            ("rf", make_model("rf", default_params("rf"), seed, n_estimators)),
+            ("gb", make_model("gb", default_params("gb"), seed, n_estimators)),
+            ("mlp", make_model("mlp", default_params("mlp"), seed, n_estimators)),
+        ]
+        weights = params.get("weights")
+        return VotingClassifier(
+            estimators=estimators,
+            voting="soft",
+            weights=weights,
+        )
     if name == "logistic":
         return Pipeline(
             [
@@ -54,14 +76,33 @@ def make_model(
         return RandomForestClassifier(**kw)
     if name == "gb":
         return GradientBoostingClassifier(random_state=seed, **params)
+    if name == "mlp":
+        kw = dict(params)
+        kw["hidden_layer_sizes"] = tuple(kw.pop("hidden_layer_sizes"))
+        return Pipeline(
+            [
+                ("impute", SimpleImputer(strategy="median")),
+                ("scale", StandardScaler()),
+                (
+                    "clf",
+                    MLPClassifier(max_iter=800, random_state=seed, **kw),
+                ),
+            ]
+        )
     raise ValueError(f"unknown candidate {name!r}")
 
 
 def default_params(name: str) -> Params:
     table: dict[str, Params] = {
+        "ensemble": {"weights": None},
         "logistic": {"alpha": 1.0},
         "tree": {"max_depth": 4, "min_samples_leaf": 5},
         "rf": {"max_depth": None, "min_samples_leaf": 2, "max_features": "sqrt"},
+        "mlp": {
+            "hidden_layer_sizes": [32, 16],
+            "alpha": 1e-2,
+            "learning_rate_init": 1e-3,
+        },
         "gb": {
             "n_estimators": 100,
             "learning_rate": 0.05,
@@ -78,6 +119,8 @@ def _pick(rng: np.random.Generator, options: list[Any]) -> Any:
 
 def sample_params(name: str, rng: np.random.Generator) -> Params:
     """One random configuration from a small, fixed search space."""
+    if name == "ensemble":
+        return {"weights": None}
     if name == "logistic":
         return {"alpha": float(10 ** rng.uniform(-2, 3))}
     if name == "tree":
@@ -90,6 +133,12 @@ def sample_params(name: str, rng: np.random.Generator) -> Params:
             "max_depth": _pick(rng, [None, 4, 8, 12]),
             "min_samples_leaf": _pick(rng, [1, 2, 4, 8]),
             "max_features": _pick(rng, ["sqrt", "log2", 0.3, 0.5]),
+        }
+    if name == "mlp":
+        return {
+            "hidden_layer_sizes": _pick(rng, [[16], [32], [32, 16], [64, 32]]),
+            "alpha": float(10 ** rng.uniform(-4, -1)),
+            "learning_rate_init": float(10 ** rng.uniform(-3.3, -2)),
         }
     return {
         "n_estimators": _pick(rng, [50, 100, 200]),

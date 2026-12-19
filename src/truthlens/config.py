@@ -63,11 +63,13 @@ class Cv(_Strict):
 
 
 class ModelCfg(_Strict):
-    candidates: list[Literal["logistic", "tree", "rf", "gb"]] = [
+    candidates: list[Literal["logistic", "tree", "rf", "gb", "mlp", "ensemble"]] = [
         "logistic",
         "tree",
         "rf",
         "gb",
+        "mlp",
+        "ensemble",
     ]
     search_budget: int = Field(20, ge=1, le=20)
     inner_splits: int = Field(3, ge=2)

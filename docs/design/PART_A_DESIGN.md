@@ -285,7 +285,8 @@ Design rules:
 - **Duplicates and near-duplicates:** put in the same group automatically, not deleted.
 
 **Models**
-- **Fixed candidate list:** logistic regression, decision tree, Random Forest, gradient boosting. No new model families.
+- **Fixed candidate list:** logistic regression, decision tree, Random Forest, gradient
+  boosting, MLP, and an equal-weight soft-voting ensemble of all five base models. No new model families.
 - **Fixed search budget:** at most 20 random-search configurations per tree-based candidate, in the inner grouped loop; never re-run a search after looking at the outer results.
 - **Feature rounds:** build the planned families once; at most 2 follow-up rounds, each tied to a written hypothesis in `FEATURE_HYPOTHESES.md`; then stop adding features.
 - **Tie-break:** if two candidates are within one fold standard deviation, choose the simpler, faster and more explainable one (normally Random Forest).

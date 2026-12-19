@@ -73,7 +73,7 @@ def test_planted_signal_gives_high_auc_and_shuffled_labels_give_chance(
     assert 0.35 < mean_std(null)[0] < 0.65  # leakage would push this far above 0.5
 
 
-@pytest.mark.parametrize("name", ["logistic", "tree", "rf", "gb"])
+@pytest.mark.parametrize("name", ["logistic", "tree", "rf", "gb", "mlp", "ensemble"])
 def test_every_candidate_trains_and_scores(name: str, cfg: AppConfig) -> None:
     x, y, g = toy(n=100)
     reps = grouped_splits(y, g, 4, 1, 0)
@@ -152,7 +152,7 @@ def fitted(name: str, cfg: AppConfig):  # type: ignore[no-untyped-def]
     return model, x
 
 
-@pytest.mark.parametrize("name", ["rf", "tree", "gb", "logistic"])
+@pytest.mark.parametrize("name", ["rf", "tree", "gb", "logistic", "mlp", "ensemble"])
 def test_shap_contributions_sum_to_model_output(name: str, cfg: AppConfig) -> None:
     model, x = fitted(name, cfg)
     ex = ShapExplainer(model, x)

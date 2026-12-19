@@ -33,7 +33,7 @@ n_repeats = 3
 seed = 42
 
 [model]
-candidates = ["logistic", "tree", "rf", "gb"]
+candidates = ["logistic", "tree", "rf", "gb", "mlp", "ensemble"]
 search_budget = 20
 inner_splits = 3
 calibration = "platt"           # platt | isotonic
