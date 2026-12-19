@@ -39,7 +39,7 @@ plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["cv2.*", "sklearn.*", "shap.*", "skops.*", "scipy.*", "slowapi.*",
-          "imagehash.*", "joblib.*", "matplotlib.*", "pandas.*"]
+          "imagehash.*", "joblib.*", "matplotlib.*", "pandas.*", "torchvision.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
