@@ -92,6 +92,9 @@ class ApiClient:
     def batch_csv(self) -> bytes:
         return self._call("GET", "/v1/batch/csv").content
 
+    def results_xlsx(self) -> bytes:
+        return self._call("GET", "/v1/results/xlsx").content
+
     def analyze(
         self, name: str, data: bytes, stability: bool = False
     ) -> dict[str, Any]:

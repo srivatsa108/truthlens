@@ -24,7 +24,23 @@ def _fetch(key: str, call: Any) -> tuple[Any, bool]:
         return st.session_state.get(f"lkg_{key}"), True
 
 
-def _result(summary: dict[str, Any]) -> None:
+def _curves(evaluation: dict[str, Any] | None) -> None:
+    figs = (evaluation or {}).get("figures", {})
+    names = [
+        n for n in ("roc.png", "calibration.png", "verdict_confusion.png") if n in figs
+    ]
+    if not names:
+        st.caption("Curves appear after the next training run.")
+        return
+    for col, name in zip(st.columns(len(names)), names, strict=True):
+        col.image(base64.b64decode(figs[name]), width="stretch")
+    st.caption(
+        "ROC: how well AI is separated from real. Calibration: does 0.8 mean about 80% "
+        "are AI. Verdicts: what the three labels got right or wrong. All out-of-fold."
+    )
+
+
+def _result(summary: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
     m = summary["metrics"]
     lo, hi = m["nested_auc"]["ci95"]
     st.markdown(f"## ROC-AUC {m['nested_auc']['point']:.2f}")
@@ -52,6 +68,7 @@ def _result(summary: dict[str, Any]) -> None:
     st.info(
         "A wide interval means the dataset is small. We report it instead of hiding it."
     )
+    _curves(evaluation)
 
 
 def _models(summary: dict[str, Any]) -> None:
@@ -108,4 +125,4 @@ def render(client: ApiClient) -> None:
     elif step == STEPS[4]:
         _demo()
     else:
-        _result(summary)
+        _result(summary, evaluation)

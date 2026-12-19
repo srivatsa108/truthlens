@@ -10,7 +10,6 @@ max_frames = 900
 ffprobe_timeout_s = 15
 decode_timeout_s = 120
 max_filename_len = 255
-max_batch_files = 200
 
 [ingest]
 spatial_frames = 16

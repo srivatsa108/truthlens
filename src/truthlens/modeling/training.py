@@ -23,6 +23,7 @@ from truthlens.modeling.calibration import (
     choose_thresholds,
     reliability_bins,
 )
+from truthlens.modeling.curves import write_curves
 from truthlens.modeling.cv import (
     bootstrap_ci,
     check_split_integrity,
@@ -147,6 +148,16 @@ def run_training(
         "log_loss": float(log_loss(y, clipped)),
         "share_uncertain": unc,
     }
+
+    write_curves(
+        y,
+        oof,
+        cal_oof,
+        reliability_bins(cal_oof, y),
+        (auc_p, auc_lo, auc_hi),
+        (low, high),
+        docs_dir / "figures",
+    )
 
     diag: dict[str, Any] | None = None
     if auc_p < 0.60:

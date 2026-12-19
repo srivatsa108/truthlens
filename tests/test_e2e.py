@@ -268,3 +268,17 @@ def test_11_reports_and_summary(client: TestClient) -> None:
     }
     s = client.get("/v1/model-summary", headers=U).json()
     assert s["available"] and s["model_name"]
+
+
+def test_12_excel_results_export(client: TestClient) -> None:
+    import io
+    import zipfile
+
+    assert client.get("/v1/results/xlsx", headers=U).status_code == 403
+    assert client.get("/v1/results/xlsx").status_code == 401
+    r = client.get("/v1/results/xlsx", headers=A)
+    assert r.status_code == 200
+    assert "spreadsheetml" in r.headers["content-type"]
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert z.testzip() is None
+        assert b"Model comparison" in z.read("xl/workbook.xml")

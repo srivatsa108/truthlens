@@ -156,8 +156,6 @@ def batch_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
     files = _batch_files(deps.folders()[folder], folder, deps.cfg.ingest.extensions)
     if not files:
         raise ConfigError("No videos were found in that folder.")
-    if len(files) > deps.cfg.limits.max_batch_files:
-        raise ConfigError("Too many videos for one batch.")
     service = deps.service()
     version = service.bundle.version  # raises ModelUnavailable when there is no model
     out_dir = deps.work_dir / "batch"

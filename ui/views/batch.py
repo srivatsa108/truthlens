@@ -32,11 +32,19 @@ def _done(client: ApiClient) -> Any:
         )  # rendered as text, never as HTML
         if r["valid"]:
             try:
-                st.download_button(
+                d1, d2 = st.columns(2)
+                d1.download_button(
                     "Download predictions.csv",
                     client.batch_csv(),
                     "predictions.csv",
                     "text/csv",
+                    type="primary",
+                )
+                d2.download_button(
+                    "Download results (Excel)",
+                    client.results_xlsx(),
+                    "truthlens_results.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 )
             except ApiError as exc:
                 st.error(str(exc))

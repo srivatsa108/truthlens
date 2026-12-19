@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+
 import pandas as pd
 import streamlit as st
 
@@ -28,6 +30,17 @@ def render(client: ApiClient) -> None:
                 st.success(f"Rolled back to {client.rollback()}.")
         except ApiError as exc:
             st.error(str(exc))
+    try:
+        figs = client.report("evaluation")["figures"]
+    except ApiError:
+        figs = {}
+    shown = [
+        n for n in ("roc.png", "calibration.png", "verdict_confusion.png") if n in figs
+    ]
+    if shown:
+        st.subheader("Out-of-fold curves")
+        for col, name in zip(st.columns(len(shown)), shown, strict=True):
+            col.image(base64.b64decode(figs[name]), width="stretch")
     st.subheader("Freeze")
     cfg = client.config()
     st.write("Frozen: **yes**" if cfg["frozen"] else "Frozen: **no**")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import re
 import tempfile
 import uuid
@@ -31,6 +32,7 @@ from truthlens.ingest.validator import (
     validate_upload,
 )
 from truthlens.modeling.labels import list_videos
+from truthlens.services.excel_export import results_workbook
 from truthlens.services.verify import quick_verify
 
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -261,6 +263,28 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
             (out / "predictions.csv").read_text(encoding="utf-8"),
             media_type="text/csv",
             headers={"Content-Disposition": 'attachment; filename="predictions.csv"'},
+        )
+
+    @r.get("/v1/results/xlsx")
+    def results_xlsx(request: Request) -> Response:
+        need(request, "admin")
+        cur = deps.registry.current()
+        manifest = deps.registry.manifest(cur) if cur else None
+        rep = deps.work_dir / "batch" / "batch_report.json"
+        batch = json.loads(rep.read_text(encoding="utf-8")) if rep.exists() else None
+        th = (manifest or {}).get("thresholds")
+        if isinstance(th, dict):
+            low, high = float(th["low"]), float(th["high"])
+        elif isinstance(th, list | tuple) and len(th) == 2:
+            low, high = float(th[0]), float(th[1])
+        else:
+            low, high = cfg.verdict.low, cfg.verdict.high
+        return Response(
+            results_workbook(manifest, batch, low, high),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": 'attachment; filename="truthlens_results.xlsx"'
+            },
         )
 
     _ = has_video_magic  # re-exported for tests

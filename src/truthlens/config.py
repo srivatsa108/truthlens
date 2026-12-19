@@ -36,7 +36,6 @@ class Limits(_Strict):
     ffprobe_timeout_s: int = Field(15, gt=0)
     decode_timeout_s: int = Field(120, gt=0)
     max_filename_len: int = Field(255, gt=0)
-    max_batch_files: int = Field(200, gt=0)
 
 
 class Ingest(_Strict):

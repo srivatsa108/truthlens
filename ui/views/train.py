@@ -5,7 +5,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from ui.api_client import ApiClient
+from ui.api_client import ApiClient, ApiError
 from ui.common import job_panel
 
 
@@ -44,6 +44,15 @@ def render(client: ApiClient) -> None:
             )
         st.dataframe(comp.rename_axis("candidate"), width="stretch")
         st.caption(s["selection_reason"])
+        try:
+            st.download_button(
+                "Download results (Excel)",
+                client.results_xlsx(),
+                "truthlens_results.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        except ApiError as exc:
+            st.warning(str(exc))
     st.subheader("1. Extract features")
     job_panel(
         client, "extract", "Extract features (training data)", {"folder": "data"}, _eda
