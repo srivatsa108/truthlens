@@ -320,6 +320,11 @@ button[kind="primary"] {
   }
 }
 
+/* The button label is a <p>, which the general text rule would otherwise darken. */
+.stApp button[kind="primary"] p {
+  color: #ffffff !important;
+}
+
 /* File uploader dropzone */
 div[data-testid="stFileUploader"] section {
   border-radius: 16px;

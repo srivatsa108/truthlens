@@ -65,7 +65,7 @@ keys, set `TRUTHLENS_AUTH_DISABLED=false` and `TRUTHLENS_USER_KEY` / `TRUTHLENS_
 **Detect:** upload a video, or paste a direct link to a video file, and read the report.
 Links to web pages (YouTube, social media) do not work; only public addresses are fetched.
 **Results:** confusion matrices and the other measurements for each test set, each explained on
-the page. Light or dark follows your system; change it under the menu (top right), Settings.
+the page. Light or dark follows your system; change it with the buttons in the menu (top right).
 
 ## Results
 
