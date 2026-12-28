@@ -25,76 +25,53 @@ def render_hero3d(
     verdict: str | None = None,
     p_fake: float | None = None,
     height: int = 278,
-    theme: str = "dark",
 ) -> None:
-    """Render a responsive, 100% offline 3D glass hero matching dark or light mode."""
-    is_light = theme == "light"
-    scheme = "light" if is_light else "dark"
-    palette = _LIGHT_ACCENT if is_light else _DARK_ACCENT
-    default = _DEFAULT_LIGHT if is_light else _DEFAULT_DARK
-    c1, c2 = palette.get(verdict or "", default)
+    """Render the offline 3D hero. It follows the page's light or dark scheme."""
+    default = (_DEFAULT_LIGHT, _DEFAULT_DARK)
+    light = _LIGHT_ACCENT.get(verdict or "", default[0])
+    dark = _DARK_ACCENT.get(verdict or "", default[1])
 
     status_label = "ENGINE READY · LOCAL"
     if verdict is not None and p_fake is not None:
         pct = min(max(float(p_fake), 0.0), 1.0) * 100
         status_label = f"{verdict.upper()} · {pct:.0f}% AI PROB"
 
-    cfg = json.dumps(
-        {
-            "c1": c1,
-            "c2": c2,
-            "light": is_light,
-            "label": status_label,
-        }
-    )
+    cfg = json.dumps({"lightAccent": light, "darkAccent": dark})
     status_html = html.escape(status_label)
 
-    if is_light:
-        text_main = "#0f172a"
-        text_sub = "rgba(30, 41, 59, 0.80)"
-        title_grad = f"linear-gradient(100deg, #0f172a 8%, {c1} 52%, {c2} 100%)"
-        hero_bg = (
-            f"radial-gradient(620px 260px at 82% 50%, color-mix(in srgb, {c1} 18%, transparent), transparent 65%),"
-            f"radial-gradient(460px 220px at 12% 10%, color-mix(in srgb, {c2} 16%, transparent), transparent 65%),"
-            "linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 252, 0.95) 55%, rgba(235, 241, 252, 0.98) 100%)"
-        )
-        hero_border = "rgba(100, 116, 139, 0.24)"
-        hero_shadow = (
-            "0 18px 40px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9)"
-        )
-        grid_line = "rgba(71, 85, 105, 0.08)"
-        pill_color = "#1e293b"
-        status_bg = "rgba(255, 255, 255, 0.78)"
-        chip_bg = "rgba(255, 255, 255, 0.76)"
-        chip_border = "rgba(100, 116, 139, 0.24)"
-        ctrl_bg = "rgba(255, 255, 255, 0.86)"
-        ctrl_hover = "rgba(241, 245, 249, 0.98)"
-    else:
-        text_main = "#eef2ff"
-        text_sub = "rgba(226, 232, 240, 0.82)"
-        title_grad = f"linear-gradient(100deg, #ffffff 10%, {c2} 55%, {c1} 100%)"
-        hero_bg = (
-            f"radial-gradient(650px 260px at 82% 50%, color-mix(in srgb, {c1} 26%, transparent), transparent 65%),"
-            f"radial-gradient(480px 240px at 14% 12%, color-mix(in srgb, {c2} 22%, transparent), transparent 65%),"
-            "linear-gradient(135deg, rgba(11, 15, 28, 0.96) 0%, rgba(17, 24, 44, 0.94) 55%, rgba(10, 14, 26, 0.98) 100%)"
-        )
-        hero_border = "rgba(148, 163, 184, 0.22)"
-        hero_shadow = (
-            "0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10)"
-        )
-        grid_line = "rgba(148, 163, 184, 0.06)"
-        pill_color = "#e0f2fe"
-        status_bg = "rgba(15, 23, 42, 0.55)"
-        chip_bg = "rgba(255, 255, 255, 0.055)"
-        chip_border = "rgba(255, 255, 255, 0.11)"
-        ctrl_bg = "rgba(15, 23, 42, 0.72)"
-        ctrl_hover = "rgba(30, 41, 59, 0.90)"
+    def ld(on_light: str, on_dark: str) -> str:
+        return f"light-dark({on_light}, {on_dark})"
+
+    c1, c2 = ld(light[0], dark[0]), ld(light[1], dark[1])
+    text_main = ld("#0f172a", "#eef2ff")
+    text_sub = ld("rgba(30, 41, 59, 0.80)", "rgba(226, 232, 240, 0.82)")
+    title_grad = (
+        f"linear-gradient(100deg, {ld('#0f172a', '#ffffff')} 8%, "
+        f"{ld(light[0], dark[1])} 54%, {ld(light[1], dark[0])} 100%)"
+    )
+    hero_bg = (
+        f"radial-gradient(640px 260px at 82% 50%, color-mix(in srgb, {c1} 22%, transparent), transparent 65%),"
+        f"radial-gradient(470px 230px at 13% 11%, color-mix(in srgb, {c2} 18%, transparent), transparent 65%),"
+        f"linear-gradient(135deg, {ld('rgba(255,255,255,0.96)', 'rgba(11,15,28,0.96)')} 0%, "
+        f"{ld('rgba(241,245,252,0.95)', 'rgba(17,24,44,0.94)')} 55%, "
+        f"{ld('rgba(235,241,252,0.98)', 'rgba(10,14,26,0.98)')} 100%)"
+    )
+    hero_border = ld("rgba(100, 116, 139, 0.24)", "rgba(148, 163, 184, 0.22)")
+    hero_shadow = (
+        f"0 18px 44px {ld('rgba(15,23,42,0.10)', 'rgba(0,0,0,0.45)')}, "
+        f"inset 0 1px 0 {ld('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.10)')}"
+    )
+    grid_line = ld("rgba(71, 85, 105, 0.08)", "rgba(148, 163, 184, 0.06)")
+    status_bg = ld("rgba(255, 255, 255, 0.78)", "rgba(15, 23, 42, 0.55)")
+    chip_bg = ld("rgba(255, 255, 255, 0.76)", "rgba(255, 255, 255, 0.055)")
+    chip_border = ld("rgba(100, 116, 139, 0.24)", "rgba(255, 255, 255, 0.11)")
+    ctrl_bg = ld("rgba(255, 255, 255, 0.86)", "rgba(15, 23, 42, 0.72)")
+    ctrl_hover = ld("rgba(241, 245, 249, 0.98)", "rgba(30, 41, 59, 0.90)")
 
     doc = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="color-scheme" content="{scheme}" />
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
@@ -104,7 +81,6 @@ def render_hero3d(
     color: {text_main};
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
     overflow: hidden;
-    color-scheme: {scheme};
   }}
   .hero {{
     position: relative;
@@ -142,21 +118,6 @@ def render_hero3d(
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-  }}
-  .team-pill {{
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
-    color: {pill_color};
-    background: linear-gradient(90deg, color-mix(in srgb, {c1} 22%, transparent), color-mix(in srgb, {c2} 18%, transparent));
-    border: 1px solid color-mix(in srgb, {c1} 50%, rgba(148,163,184,0.25));
-    box-shadow: 0 0 16px color-mix(in srgb, {c1} 18%, transparent);
   }}
   .pulse {{
     width: 7px;
@@ -257,23 +218,22 @@ def render_hero3d(
 </style>
 </head>
 <body>
-  <section class="hero" id="hero" aria-label="TruthLens by Team Gradient Debuggers">
+  <section class="hero" id="hero" aria-label="TruthLens">
     <div class="grid-floor"></div>
     <div class="left">
       <div class="eyebrow-row">
-        <span class="team-pill"><span class="pulse"></span>Team Gradient Debuggers</span>
         <span class="status-pill">{status_html}</span>
       </div>
       <h1>TruthLens</h1>
       <p class="tagline">
-        Real or AI? Explainable synthetic-video detection combining visual deep-learning
-        embeddings with transparent confidence bands and reliability checks.
+        Real or AI? A network trained from scratch for this project reads the frames,
+        their noise and their motion. An estimate, not proof.
       </p>
       <div class="chips">
-        <span class="chip">100% Offline Inference</span>
+        <span class="chip">Runs on this server</span>
         <span class="chip">SHA-256 Verified Models</span>
-        <span class="chip">Grouped-CV Validated</span>
-        <span class="chip">Calibrated Uncertainty</span>
+        <span class="chip">Own Model, No Pretraining</span>
+        <span class="chip">Calibrated Score</span>
       </div>
     </div>
     <div class="stage">
@@ -284,6 +244,24 @@ def render_hero3d(
 <script>
 (() => {{
   const CFG = {cfg};
+  // Copy the page's light/dark choice, and keep following it while the page is open.
+  function followPage() {{
+    let scheme = "";
+    try {{
+      const app = window.parent.document.querySelector(".stApp");
+      scheme = window.parent.getComputedStyle(app).colorScheme;
+    }} catch (e) {{ /* parent not readable: use the system setting */ }}
+    if (scheme !== "light" && scheme !== "dark") {{
+      scheme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }}
+    const changed = CFG.scheme !== scheme;
+    CFG.scheme = scheme;
+    CFG.light = scheme === "light";
+    [CFG.c1, CFG.c2] = CFG.light ? CFG.lightAccent : CFG.darkAccent;
+    document.documentElement.style.colorScheme = scheme;
+    return changed;
+  }}
+  followPage();
   const canvas = document.getElementById("orb");
   const ctx = canvas.getContext("2d");
   const hero = document.getElementById("hero");
@@ -465,6 +443,7 @@ def render_hero3d(
     if (running) requestAnimationFrame(draw);
   }}
   draw();
+  setInterval(() => {{ if (followPage() && !running) draw(); }}, 400);
 }})();
 </script>
 </body>

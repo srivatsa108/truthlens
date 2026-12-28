@@ -1,0 +1,96 @@
+"""TraceNet from registry to verdict, with a tiny random model and a synthetic video."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+from tests.synth import make_video
+from truthlens.bootstrap import build_deps
+from truthlens.cnnrnn.artifact import KIND, load_tracenet, save_tracenet
+from truthlens.cnnrnn.model import TraceNet
+from truthlens.config import Settings
+from truthlens.errors import ConfigError
+from truthlens.jobs.handlers import evaluate_job, robustness_job
+from truthlens.modeling.store import ModelRegistry
+from truthlens.services.trace_detection_service import sampling_facts
+from truthlens.services.verify import quick_verify
+
+
+def _manifest() -> dict[str, object]:
+    return {
+        "model_name": "TraceNet",
+        "platt": [1.0, 0.0],
+        "thresholds": {"low": 0.35, "high": 0.65},
+        "metrics": {"nested_auc": {"point": 0.5, "ci95": [0.4, 0.6]}},
+    }
+
+
+def _tiny() -> TraceNet:
+    torch.manual_seed(0)
+    return TraceNet(width=4, trace_width=4, hidden=8).eval()
+
+
+def test_saved_model_scores_the_same_after_loading(tmp_path: Path) -> None:
+    registry = ModelRegistry(tmp_path / "models")
+    model = _tiny()
+    save_tracenet(registry, model, _manifest())
+    loaded = load_tracenet(registry)
+    x = torch.rand(1, 4, 3, 32, 32)
+    assert torch.allclose(loaded.model(x), model(x))
+    assert loaded.manifest["kind"] == KIND
+
+
+def test_upload_is_analysed_with_heatmaps(tmp_path: Path, cfg) -> None:
+    settings = Settings(model_dir=tmp_path / "models", work_dir=tmp_path / "work")
+    save_tracenet(ModelRegistry(settings.model_dir), _tiny(), _manifest())
+    video = tmp_path / "clip.mp4"
+    make_video(video, "real", seed=1)
+    service = build_deps(settings, cfg, autostart=False).service()
+    out = service.analyze(video)
+    assert 0.0 <= out["p_fake"] <= 1.0
+    low, high = out["confidence_band"]
+    assert low <= out["p_fake"] <= high
+    frames = out["justification"]["frames"]
+    assert frames and all(f["cam_thumb"] for f in frames)
+    assert np.isclose(service.score_video(video), out["p_fake"])
+
+
+def test_quick_verify_passes(tmp_path: Path, cfg) -> None:
+    registry = ModelRegistry(tmp_path / "models")
+    version = save_tracenet(registry, _tiny(), _manifest())
+    assert all(c["ok"] for c in quick_verify(registry, version, cfg))
+
+
+@pytest.mark.parametrize("job", [evaluate_job, robustness_job])
+def test_feature_model_jobs_refuse_tracenet_clearly(tmp_path: Path, cfg, job) -> None:
+    settings = Settings(model_dir=tmp_path / "models", work_dir=tmp_path / "work")
+    save_tracenet(ModelRegistry(settings.model_dir), _tiny(), _manifest())
+    deps = build_deps(settings, cfg, autostart=False)
+    with pytest.raises(ConfigError, match="TraceNet"):
+        job(deps, None)
+
+
+def test_sampling_describes_the_first_two_seconds() -> None:
+    info = {"duration_s": 10.0, "fps": 30.0, "n_frames": 300}
+    s = sampling_facts(info)
+    assert s["frames_total"] == 300 and s["frames_sampled"] == 8
+    assert s["sampling_rate_hz"] == 4.0  # 8 frames in 2 s
+    assert s["every_nth_frame"] == 8  # 60 source frames / 8
+    assert s["share_of_frames"] == round(8 / 300, 4)
+    assert s["timestamps_s"][0] == 0.0 and s["timestamps_s"][-1] == 1.96
+
+
+def test_stability_check_rescores_changed_copies(tmp_path: Path, cfg) -> None:
+    settings = Settings(model_dir=tmp_path / "models", work_dir=tmp_path / "work")
+    save_tracenet(ModelRegistry(settings.model_dir), _tiny(), _manifest())
+    video = tmp_path / "clip.mp4"
+    make_video(video, "real", seed=1)
+    out = build_deps(settings, cfg, autostart=False).service().analyze(video, True)
+    st = out["justification"]["reliability"]["stability"]
+    assert [v["name"] for v in st["variants"]] == ["crop", "blur", "recompression"]
+    assert all(0.0 <= v["p_fake"] <= 1.0 and v["verdict"] for v in st["variants"])
+    assert st["stable"] == all(v["verdict"] == out["verdict"] for v in st["variants"])

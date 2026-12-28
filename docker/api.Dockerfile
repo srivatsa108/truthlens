@@ -5,6 +5,8 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY requirements.txt .
 RUN python -m venv /opt/venv && /opt/venv/bin/pip install --require-hashes -r requirements.txt
+# CPU build of PyTorch for TraceNet; same version as development.
+RUN /opt/venv/bin/pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 COPY pyproject.toml ./
 COPY src ./src
 RUN /opt/venv/bin/pip install --no-deps .

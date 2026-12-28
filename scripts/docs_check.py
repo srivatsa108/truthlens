@@ -29,8 +29,6 @@ def main() -> int:
             if f"<!-- BEGIN:{tag} -->" not in text:
                 errors.append(f"{name}: section '{tag}' has not been generated")
     for path in sorted(DOCS.glob("*.md")):
-        if path.name == "TEACHBACK.md":
-            continue
         for n, line in enumerate(path.read_text().splitlines(), start=1):
             if PLACEHOLDER.search(line):
                 errors.append(f"{path.name}:{n}: placeholder left: {line.strip()[:70]}")

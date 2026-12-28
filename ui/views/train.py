@@ -35,14 +35,15 @@ def render(client: ApiClient) -> None:
     if s.get("available"):
         m = s["metrics"]["nested_auc"]
         st.success(
-            f"Current model {s['version']}: {s['model_name']}. Nested grouped-CV ROC-AUC {m['point']:.3f} (95% CI {m['ci95'][0]:.3f} to {m['ci95'][1]:.3f})."
+            f"Current model {s['version']}: {s['model_name']}. ROC-AUC {m['point']:.3f} (95% CI {m['ci95'][0]:.3f} to {m['ci95'][1]:.3f})."
         )
-        comp = pd.DataFrame(s["comparison"]).T[["auc_mean", "auc_std"]]
-        if s.get("nested"):
-            comp["nested_auc_mean"] = pd.Series(
-                {k: v["auc_mean"] for k, v in s["nested"].items()}
-            )
-        st.dataframe(comp.rename_axis("candidate"), width="stretch")
+        if s.get("comparison"):
+            comp = pd.DataFrame(s["comparison"]).T[["auc_mean", "auc_std"]]
+            if s.get("nested"):
+                comp["nested_auc_mean"] = pd.Series(
+                    {k: v["auc_mean"] for k, v in s["nested"].items()}
+                )
+            st.dataframe(comp.rename_axis("candidate"), width="stretch")
         st.caption(s["selection_reason"])
         try:
             st.download_button(

@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from truthlens.cnnrnn.artifact import KIND, current_kind
 from truthlens.errors import ConfigError, ModelFrozen, ModelUnavailable, TruthLensError
 from truthlens.jobs.csv_validator import validate_predictions_csv
 from truthlens.jobs.runner import Handler, JobContext
@@ -99,8 +100,17 @@ def train_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
     )
 
 
+def _feature_models_only(deps: Deps) -> None:
+    if current_kind(deps.registry) == KIND:
+        raise ConfigError(
+            "This check is for the hand-crafted-feature models. TraceNet is measured "
+            "by scripts/train_cnn_rnn.py; see the Results page."
+        )
+
+
 def evaluate_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
     """Intervals, permutation test, ablation, faithfulness, gallery and model card."""
+    _feature_models_only(deps)
 
     def part(lo: float, hi: float) -> Any:
         return lambda f, m: ctx.progress(lo + (hi - lo) * f, m)
@@ -116,6 +126,7 @@ def evaluate_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
 
 
 def robustness_job(deps: Deps, ctx: JobContext) -> dict[str, Any]:
+    _feature_models_only(deps)
     return run_robustness(
         deps.cfg,
         _training_items(deps),

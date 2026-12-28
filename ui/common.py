@@ -1,4 +1,4 @@
-"""Shared UI pieces: dark/light 3D glass theme, verdict card, team badge, and job panel."""
+"""Shared UI pieces: light and dark 3D glass theme, verdict card, and job panel."""
 
 from __future__ import annotations
 
@@ -10,8 +10,6 @@ import streamlit as st
 
 from ui.api_client import ApiClient, ApiError
 
-TEAM_NAME = "Team Gradient Debuggers"
-TEAM_MEMBERS = ("Srivatsa Shashikumar", "V Bhargavaramakrishna")
 DISCLAIMER = "This is an estimate, not proof. Probabilities come from patterns learned on a small dataset."
 
 VERDICT_COLOURS = {
@@ -20,67 +18,32 @@ VERDICT_COLOURS = {
     "likely AI": "#ef4444",
 }
 
-_THEME_TOKENS = {
-    "dark": """
-  color-scheme: dark;
+# light-dark(light, dark) follows the colour scheme Streamlit sets in the browser.
+_TOKENS = """
   --tl-bg:
-    radial-gradient(900px 420px at 10% -5%, rgba(99, 102, 241, 0.16), transparent 60%),
-    radial-gradient(820px 380px at 92% 8%, rgba(34, 211, 238, 0.13), transparent 58%),
-    radial-gradient(700px 400px at 50% 100%, rgba(139, 92, 246, 0.10), transparent 65%),
-    linear-gradient(180deg, #070b14 0%, #0b1120 48%, #070a12 100%);
-  --tl-sidebar: linear-gradient(180deg, rgba(11, 16, 30, 0.94) 0%, rgba(8, 12, 23, 0.98) 100%);
-  --tl-border: rgba(148, 163, 184, 0.20);
-  --tl-text: #e2e8f0;
-  --tl-heading: #f8fafc;
-  --tl-muted: rgba(203, 213, 225, 0.78);
-  --tl-card-bg: linear-gradient(145deg, rgba(15, 23, 42, 0.86) 0%, rgba(10, 15, 28, 0.92) 100%);
-  --tl-card-shadow: 0 22px 44px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    radial-gradient(900px 420px at 10% -5%, light-dark(rgba(99, 102, 241, 0.12), rgba(99, 102, 241, 0.16)), transparent 60%),
+    radial-gradient(820px 380px at 92% 8%, light-dark(rgba(6, 182, 212, 0.12), rgba(34, 211, 238, 0.13)), transparent 58%),
+    radial-gradient(700px 400px at 50% 100%, light-dark(transparent, rgba(139, 92, 246, 0.10)), transparent 65%),
+    linear-gradient(180deg, light-dark(#f8fafc, #070b14) 0%, light-dark(#eef2f9, #0b1120) 50%, light-dark(#e8eef7, #070a12) 100%);
+  --tl-sidebar: linear-gradient(180deg, light-dark(rgba(255, 255, 255, 0.94), rgba(11, 16, 30, 0.94)) 0%, light-dark(rgba(241, 245, 252, 0.98), rgba(8, 12, 23, 0.98)) 100%);
+  --tl-border: light-dark(rgba(100, 116, 139, 0.24), rgba(148, 163, 184, 0.20));
+  --tl-text: light-dark(#1e293b, #e2e8f0);
+  --tl-heading: light-dark(#0f172a, #f8fafc);
+  --tl-muted: light-dark(rgba(51, 65, 85, 0.78), rgba(203, 213, 225, 0.78));
+  --tl-card-bg: linear-gradient(145deg, light-dark(rgba(255, 255, 255, 0.94), rgba(15, 23, 42, 0.86)) 0%, light-dark(rgba(241, 245, 252, 0.96), rgba(10, 15, 28, 0.92)) 100%);
+  --tl-card-shadow: 0 20px 40px light-dark(rgba(15, 23, 42, 0.09), rgba(0, 0, 0, 0.42)), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.10));
   --tl-step-bg:
-    radial-gradient(240px 120px at 0% 0%, rgba(129, 140, 248, 0.16), transparent 72%),
-    linear-gradient(155deg, rgba(17, 24, 39, 0.86) 0%, rgba(10, 15, 28, 0.92) 100%);
-  --tl-pill-text: #cffafe;
-  --tl-input-bg: rgba(15, 23, 42, 0.85);
-  --tl-team-bg:
-    radial-gradient(200px 90px at 0% 0%, rgba(34, 211, 238, 0.14), transparent 72%),
-    rgba(15, 23, 42, 0.74);
-  --tl-team-title: linear-gradient(90deg, #a5b4fc, #67e8f9);
-  --tl-footer-bg: rgba(15, 23, 42, 0.55);
-  --tl-badge-bg: rgba(15, 23, 42, 0.82);
-  --tl-info-bg: rgba(30, 58, 138, 0.28);
-  --tl-info-text: #dbeafe;
-  --tl-band-border: #f8fafc;
-  --tl-band-bg: rgba(248, 250, 252, 0.16);
-""",
-    "light": """
-  color-scheme: light;
-  --tl-bg:
-    radial-gradient(900px 420px at 10% -5%, rgba(99, 102, 241, 0.12), transparent 60%),
-    radial-gradient(820px 380px at 92% 8%, rgba(6, 182, 212, 0.12), transparent 58%),
-    linear-gradient(180deg, #f8fafc 0%, #eef2f9 55%, #e8eef7 100%);
-  --tl-sidebar: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(241, 245, 252, 0.98) 100%);
-  --tl-border: rgba(100, 116, 139, 0.24);
-  --tl-text: #1e293b;
-  --tl-heading: #0f172a;
-  --tl-muted: rgba(51, 65, 85, 0.78);
-  --tl-card-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(241, 245, 252, 0.96) 100%);
-  --tl-card-shadow: 0 18px 36px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --tl-step-bg:
-    radial-gradient(240px 120px at 0% 0%, rgba(99, 102, 241, 0.09), transparent 72%),
-    linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(241, 245, 252, 0.96) 100%);
-  --tl-pill-text: #0e7490;
-  --tl-input-bg: #ffffff;
-  --tl-team-bg:
-    radial-gradient(200px 90px at 0% 0%, rgba(6, 182, 212, 0.10), transparent 72%),
-    rgba(255, 255, 255, 0.92);
-  --tl-team-title: linear-gradient(90deg, #4338ca, #0284c7);
-  --tl-footer-bg: rgba(255, 255, 255, 0.78);
-  --tl-badge-bg: rgba(255, 255, 255, 0.90);
-  --tl-info-bg: rgba(219, 234, 254, 0.85);
-  --tl-info-text: #1e3a8a;
-  --tl-band-border: #0f172a;
-  --tl-band-bg: rgba(15, 23, 42, 0.12);
-""",
-}
+    radial-gradient(240px 120px at 0% 0%, light-dark(rgba(99, 102, 241, 0.09), rgba(129, 140, 248, 0.16)), transparent 72%),
+    linear-gradient(155deg, light-dark(rgba(255, 255, 255, 0.94), rgba(17, 24, 39, 0.86)) 0%, light-dark(rgba(241, 245, 252, 0.96), rgba(10, 15, 28, 0.92)) 100%);
+  --tl-pill-text: light-dark(#0e7490, #cffafe);
+  --tl-input-bg: light-dark(#ffffff, rgba(15, 23, 42, 0.85));
+  --tl-footer-bg: light-dark(rgba(255, 255, 255, 0.78), rgba(15, 23, 42, 0.55));
+  --tl-badge-bg: light-dark(rgba(255, 255, 255, 0.90), rgba(15, 23, 42, 0.82));
+  --tl-info-bg: light-dark(rgba(219, 234, 254, 0.85), rgba(30, 58, 138, 0.28));
+  --tl-info-text: light-dark(#1e3a8a, #dbeafe);
+  --tl-band-border: light-dark(#0f172a, #f8fafc);
+  --tl-band-bg: light-dark(rgba(15, 23, 42, 0.12), rgba(248, 250, 252, 0.16));
+"""
 
 _CSS_BODY = """
   accent-color: #6366f1;
@@ -375,30 +338,7 @@ button[data-baseweb="tab"] {
   color: var(--tl-text);
 }
 
-/* Sidebar team card (single source of team/member names) */
-.tl-team-side {
-  margin-top: 1.4rem;
-  padding: 0.85rem 0.9rem;
-  border-radius: 14px;
-  border: 1px solid rgba(99, 102, 241, 0.30);
-  background: var(--tl-team-bg);
-  font-size: 0.82rem;
-  line-height: 1.5;
-  color: var(--tl-text);
-}
-.tl-team-side strong {
-  display: block;
-  font-size: 0.76rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background: var(--tl-team-title);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  margin-bottom: 0.3rem;
-}
-
-/* Minimal footer without repeating names */
+/* Minimal footer */
 .tl-footer {
   margin-top: 2.2rem;
   padding: 0.75rem 1.1rem;
@@ -417,26 +357,13 @@ button[data-baseweb="tab"] {
 """
 
 
-def inject_css(theme: str = "dark") -> None:
-    """Inject glassmorphism + 3D CSS tokens for the selected theme ('dark' or 'light')."""
-    tokens = _THEME_TOKENS["light"] if theme == "light" else _THEME_TOKENS["dark"]
-    st.markdown(f"<style>\n:root {{{tokens}{_CSS_BODY}", unsafe_allow_html=True)
+def inject_css() -> None:
+    """Inject the glass theme. The browser picks light or dark values."""
+    st.markdown(f"<style>\n:root {{{_TOKENS}{_CSS_BODY}", unsafe_allow_html=True)
 
 
-def team_sidebar_badge() -> None:
-    """Compact Team Gradient Debuggers credit pinned inside the sidebar (only place names appear)."""
-    members_html = "<br>".join(html.escape(m) for m in TEAM_MEMBERS)
-    st.sidebar.markdown(
-        f"""<div class="tl-team-side">
-<strong>{html.escape(TEAM_NAME)}</strong>
-{members_html}
-</div>""",
-        unsafe_allow_html=True,
-    )
-
-
-def team_footer() -> None:
-    """Minimal footer without duplicating team member names."""
+def footer() -> None:
+    """Minimal page footer."""
     st.markdown(
         '<div class="tl-footer">'
         "<span>TruthLens &middot; Local Synthetic-Video Detector</span>"

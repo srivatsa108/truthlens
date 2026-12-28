@@ -6,8 +6,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from truthlens.cnn.artifact import KIND, current_kind, load_cnn
-from truthlens.cnn.detector import CnnScorer
+from truthlens.cnnrnn.artifact import KIND, current_kind, load_tracenet
 from truthlens.config import AppConfig, Settings, load_config
 from truthlens.domain.interfaces import AnalysisBackend
 from truthlens.errors import ModelUnavailable
@@ -16,8 +15,8 @@ from truthlens.jobs.handlers import build_handlers
 from truthlens.jobs.runner import JobRunner
 from truthlens.jobs.store import JobStore
 from truthlens.modeling.store import ModelRegistry
-from truthlens.services.cnn_detection_service import CnnDetectionService
 from truthlens.services.detection_service import DetectionService, Detector
+from truthlens.services.trace_detection_service import TraceDetectionService
 
 
 @dataclass
@@ -30,7 +29,6 @@ class Deps:
     docs_dir: Path
     work_dir: Path
     runner: JobRunner = field(init=False)
-    _cnn_cache: tuple[str, CnnScorer] | None = field(default=None, init=False)
 
     def folders(self) -> dict[str, Path]:
         """Server-approved folders. The only place a request name becomes a path."""
@@ -54,23 +52,13 @@ class Deps:
         """
         kind = current_kind(self.registry)
         if kind == KIND:
-            return self._cnn_service()
+            loaded = load_tracenet(self.registry)
+            return TraceDetectionService(self.cfg, self.backend, loaded)
         try:
             bundle = self.registry.load()
         except ModelUnavailable:
             return DetectionService(self.cfg, self.backend, None)
         return DetectionService(self.cfg, self.backend, bundle)
-
-    def _cnn_service(self) -> CnnDetectionService:
-        loaded = load_cnn(self.registry)
-        cached = self._cnn_cache
-        if cached is None or cached[0] != loaded.version:
-            cached = (
-                loaded.version,
-                CnnScorer(loaded, self.settings.model_dir / "pretrained"),
-            )
-            self._cnn_cache = cached
-        return CnnDetectionService(self.cfg, self.backend, loaded, cached[1])
 
 
 def build_deps(

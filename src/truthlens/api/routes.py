@@ -15,7 +15,12 @@ from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import PlainTextResponse, Response
 from slowapi import Limiter
 
-from truthlens.api.schemas import FreezeRequest, JobRequest, PromoteRequest
+from truthlens.api.schemas import (
+    FreezeRequest,
+    JobRequest,
+    PromoteRequest,
+    UrlRequest,
+)
 from truthlens.api.security import AuthGuard, Role, require_role
 from truthlens.bootstrap import Deps
 from truthlens.config import effective_config
@@ -26,6 +31,7 @@ from truthlens.errors import (
     PayloadTooLarge,
     UploadRejected,
 )
+from truthlens.ingest.fetch_url import fetch
 from truthlens.ingest.validator import (
     extension_of,
     has_video_magic,
@@ -43,7 +49,6 @@ REPORT_FILES = {
     "model_card": "MODEL_CARD.md",
     "failure_gallery": "FAILURE_GALLERY.md",
     "feature_hypotheses": "FEATURE_HYPOTHESES.md",
-    "problem_understanding": "PROBLEM_UNDERSTANDING.md",
 }
 UNFREEZE_PHRASE = "UNFREEZE MODEL"
 
@@ -94,6 +99,17 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
                     out.write(chunk)
             validate_upload(name, head, size, cfg)
             return deps.service().analyze(tmp, with_stability=stability)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    @r.post("/v1/analyze-url")
+    @limiter.limit("10/minute")  # type: ignore[untyped-decorator]
+    def analyze_url(request: Request, body: UrlRequest) -> dict[str, Any]:
+        need(request, "user")
+        tmp = Path(tempfile.gettempdir()) / f"tl_{uuid.uuid4().hex}.video"
+        try:
+            fetch(body.url, tmp, cfg.limits.max_upload_mb * 1024 * 1024)
+            return deps.service().analyze(tmp, with_stability=body.stability)
         finally:
             tmp.unlink(missing_ok=True)
 

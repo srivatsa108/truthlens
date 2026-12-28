@@ -1,0 +1,4 @@
+# PyTorch (the app and training need it) and the dataset download tools.
+torch
+huggingface_hub
+kagglehub

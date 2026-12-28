@@ -12,7 +12,7 @@ dependencies = [
   "numpy", "pandas", "scikit-learn", "opencv-python-headless", "scipy", "shap",
   "joblib", "skops", "fastapi", "uvicorn", "pydantic", "pydantic-settings",
   "python-multipart", "slowapi", "streamlit", "requests", "matplotlib",
-  "imagehash", "pillow",
+  "imagehash", "pillow", "torch",
 ]
 
 [tool.setuptools.packages.find]
@@ -39,7 +39,7 @@ plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["cv2.*", "sklearn.*", "shap.*", "skops.*", "scipy.*", "slowapi.*",
-          "imagehash.*", "joblib.*", "matplotlib.*", "pandas.*", "torchvision.*"]
+          "imagehash.*", "joblib.*", "matplotlib.*", "pandas.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

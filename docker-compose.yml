@@ -13,8 +13,9 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      TRUTHLENS_USER_KEY: "${TRUTHLENS_USER_KEY:?set TRUTHLENS_USER_KEY in .env}"
-      TRUTHLENS_ADMIN_KEY: "${TRUTHLENS_ADMIN_KEY:?set TRUTHLENS_ADMIN_KEY in .env}"
+      TRUTHLENS_USER_KEY: "${TRUTHLENS_USER_KEY:-}"
+      TRUTHLENS_ADMIN_KEY: "${TRUTHLENS_ADMIN_KEY:-}"
+      TRUTHLENS_AUTH_DISABLED: "${TRUTHLENS_AUTH_DISABLED:-true}"
       TRUTHLENS_MODEL_FROZEN: "${TRUTHLENS_MODEL_FROZEN:-false}"
       TRUTHLENS_CORS_ORIGINS: '["http://127.0.0.1:8501","http://localhost:8501"]'
     volumes:

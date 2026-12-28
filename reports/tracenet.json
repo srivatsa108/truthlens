@@ -1,0 +1,386 @@
+{
+  "config": {
+    "width": 24,
+    "trace_width": 16,
+    "hidden": 96
+  },
+  "platt": [
+    0.922441324922651,
+    -0.12853318659088625
+  ],
+  "train_videos": 8820,
+  "results": {
+    "validation": {
+      "n": 980,
+      "confusion": [
+        [
+          454,
+          26
+        ],
+        [
+          39,
+          461
+        ]
+      ],
+      "verdicts": [
+        [
+          445,
+          15,
+          20
+        ],
+        [
+          29,
+          16,
+          455
+        ]
+      ],
+      "accuracy": 0.9336734693877551,
+      "precision": 0.946611909650924,
+      "recall": 0.922,
+      "f1": 0.9341438703140832,
+      "auc": 0.9850041666666667,
+      "specificity": 0.9458333333333333,
+      "false_positive_rate": 0.054166666666666696,
+      "false_negative_rate": 0.07799999999999996,
+      "balanced_accuracy": 0.9339166666666667,
+      "mcc": 0.8676688533697342,
+      "pr_auc": 0.9859668421601336,
+      "eer": 0.06799999999999998,
+      "brier": 0.0470214045622775,
+      "log_loss": 0.160463206414192,
+      "decided_share": 0.9683673469387755,
+      "decided_accuracy": 0.9483667017913593,
+      "sources": {
+        "real": {
+          "n": 480,
+          "correct": 0.9458333333333333
+        },
+        "cogvideox": {
+          "n": 151,
+          "correct": 0.9139072847682119
+        },
+        "easyanimate": {
+          "n": 195,
+          "correct": 0.958974358974359
+        },
+        "hunyuanvideo": {
+          "n": 50,
+          "correct": 0.9
+        },
+        "ltxvideo": {
+          "n": 104,
+          "correct": 0.875
+        }
+      },
+      "note": ""
+    },
+    "new_videos": {
+      "n": 2000,
+      "confusion": [
+        [
+          863,
+          137
+        ],
+        [
+          288,
+          712
+        ]
+      ],
+      "verdicts": [
+        [
+          814,
+          83,
+          103
+        ],
+        [
+          226,
+          114,
+          660
+        ]
+      ],
+      "accuracy": 0.7875,
+      "precision": 0.8386336866902238,
+      "recall": 0.712,
+      "f1": 0.7701460248783125,
+      "auc": 0.8834580000000001,
+      "specificity": 0.863,
+      "false_positive_rate": 0.137,
+      "false_negative_rate": 0.28800000000000003,
+      "balanced_accuracy": 0.7875,
+      "mcc": 0.5816695612184766,
+      "pr_auc": 0.894726450264644,
+      "eer": 0.208,
+      "brier": 0.15494148466929394,
+      "log_loss": 0.49492049456604714,
+      "decided_share": 0.9015,
+      "decided_accuracy": 0.817526344980588,
+      "sources": {
+        "real": {
+          "n": 1000,
+          "correct": 0.863
+        },
+        "cogvideox": {
+          "n": 300,
+          "correct": 0.52
+        },
+        "easyanimate": {
+          "n": 400,
+          "correct": 0.9175
+        },
+        "hunyuanvideo": {
+          "n": 100,
+          "correct": 0.88
+        },
+        "ltxvideo": {
+          "n": 200,
+          "correct": 0.505
+        }
+      },
+      "note": ""
+    },
+    "unseen_generators": {
+      "n": 2000,
+      "confusion": [
+        [
+          863,
+          137
+        ],
+        [
+          316,
+          684
+        ]
+      ],
+      "verdicts": [
+        [
+          814,
+          83,
+          103
+        ],
+        [
+          255,
+          131,
+          614
+        ]
+      ],
+      "accuracy": 0.7735,
+      "precision": 0.833130328867235,
+      "recall": 0.684,
+      "f1": 0.7512355848434926,
+      "auc": 0.873518,
+      "specificity": 0.863,
+      "false_positive_rate": 0.137,
+      "false_negative_rate": 0.31599999999999995,
+      "balanced_accuracy": 0.7735000000000001,
+      "mcc": 0.5559795852549968,
+      "pr_auc": 0.8731299630368521,
+      "eer": 0.218,
+      "brier": 0.16562203014300436,
+      "log_loss": 0.5208772827992244,
+      "decided_share": 0.893,
+      "decided_accuracy": 0.799552071668533,
+      "sources": {
+        "gen3": {
+          "n": 100,
+          "correct": 0.57
+        },
+        "jimeng": {
+          "n": 100,
+          "correct": 0.73
+        },
+        "kling": {
+          "n": 100,
+          "correct": 0.56
+        },
+        "luma": {
+          "n": 100,
+          "correct": 0.51
+        },
+        "pika": {
+          "n": 100,
+          "correct": 0.89
+        },
+        "sora": {
+          "n": 200,
+          "correct": 0.625
+        },
+        "vidu": {
+          "n": 150,
+          "correct": 0.76
+        },
+        "wanx": {
+          "n": 150,
+          "correct": 0.7933333333333333
+        },
+        "real": {
+          "n": 1000,
+          "correct": 0.863
+        }
+      },
+      "note": "real videos borrowed from the first test set"
+    },
+    "newest_generators": {
+      "n": 1150,
+      "confusion": [
+        [
+          863,
+          137
+        ],
+        [
+          87,
+          63
+        ]
+      ],
+      "verdicts": [
+        [
+          814,
+          83,
+          103
+        ],
+        [
+          76,
+          21,
+          53
+        ]
+      ],
+      "accuracy": 0.8052173913043478,
+      "precision": 0.315,
+      "recall": 0.42,
+      "f1": 0.36,
+      "auc": 0.73282,
+      "specificity": 0.863,
+      "false_positive_rate": 0.137,
+      "false_negative_rate": 0.5800000000000001,
+      "balanced_accuracy": 0.6415,
+      "mcc": 0.2514520986087347,
+      "pr_auc": 0.31722581083140255,
+      "eer": 0.333,
+      "brier": 0.14808754344157266,
+      "log_loss": 0.48918189117230354,
+      "decided_share": 0.9095652173913044,
+      "decided_accuracy": 0.8288718929254302,
+      "sources": {
+        "gen4.5": {
+          "n": 10,
+          "correct": 0.4
+        },
+        "hailuo2.3": {
+          "n": 20,
+          "correct": 0.4
+        },
+        "kling2.5_turbo": {
+          "n": 15,
+          "correct": 0.5333333333333333
+        },
+        "kling2.6": {
+          "n": 20,
+          "correct": 0.7
+        },
+        "pixverse_v5": {
+          "n": 10,
+          "correct": 0.5
+        },
+        "seedance1.5_pro": {
+          "n": 20,
+          "correct": 0.1
+        },
+        "seedance2.0": {
+          "n": 15,
+          "correct": 0.7333333333333333
+        },
+        "sora2": {
+          "n": 10,
+          "correct": 0.3
+        },
+        "veo3.1": {
+          "n": 10,
+          "correct": 0.3
+        },
+        "wan2.5": {
+          "n": 10,
+          "correct": 0.2
+        },
+        "wan2.6": {
+          "n": 10,
+          "correct": 0.3
+        },
+        "real": {
+          "n": 1000,
+          "correct": 0.863
+        }
+      },
+      "note": "real videos borrowed from the first test set"
+    },
+    "other_collection": {
+      "n": 700,
+      "confusion": [
+        [
+          57,
+          43
+        ],
+        [
+          376,
+          224
+        ]
+      ],
+      "verdicts": [
+        [
+          51,
+          9,
+          40
+        ],
+        [
+          345,
+          65,
+          190
+        ]
+      ],
+      "accuracy": 0.4014285714285714,
+      "precision": 0.8389513108614233,
+      "recall": 0.37333333333333335,
+      "f1": 0.5167243367935409,
+      "auc": 0.43243333333333334,
+      "specificity": 0.57,
+      "false_positive_rate": 0.43000000000000005,
+      "false_negative_rate": 0.6266666666666667,
+      "balanced_accuracy": 0.4716666666666667,
+      "mcc": -0.04082288682721179,
+      "pr_auc": 0.8488481254040093,
+      "eer": 0.5283333333333333,
+      "brier": 0.4951484407975298,
+      "log_loss": 1.7847037355060018,
+      "decided_share": 0.8942857142857142,
+      "decided_accuracy": 0.38498402555910544,
+      "sources": {
+        "pexels": {
+          "n": 100,
+          "correct": 0.57
+        },
+        "bdanimatedifflightning": {
+          "n": 100,
+          "correct": 0.26
+        },
+        "cogvideox5b": {
+          "n": 100,
+          "correct": 0.47
+        },
+        "runwayml": {
+          "n": 100,
+          "correct": 0.63
+        },
+        "stablediffusion": {
+          "n": 100,
+          "correct": 0.29
+        },
+        "veo": {
+          "n": 100,
+          "correct": 0.28
+        },
+        "videopoet": {
+          "n": 100,
+          "correct": 0.31
+        }
+      },
+      "note": ""
+    }
+  }
+}

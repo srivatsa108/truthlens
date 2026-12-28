@@ -1,4 +1,4 @@
--r requirements.txt
+# Installed after the hash-locked requirements.txt (see `make install`).
 pytest==9.2.0
 pytest-cov==7.1.0
 httpx==0.29.0

@@ -12,10 +12,9 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ui.api_client import ApiClient, ApiError
-from ui.common import inject_css, team_footer, team_sidebar_badge
+from ui.common import footer, inject_css
 from ui.hero3d import render_hero3d
 from ui.views import (
-    approach,
     batch,
     dataset,
     detect,
@@ -23,23 +22,9 @@ from ui.views import (
     present,
     results,
     train,
-    videos,
 )
 
 API_URL = os.environ.get("TRUTHLENS_API_URL", "http://127.0.0.1:8000")
-
-
-def _results_hub(client: ApiClient) -> None:
-    """One Results home combining comparison, per-video Excel export, and docs."""
-    tab_cmp, tab_vid, tab_doc = st.tabs(
-        ["Model comparison & diagnostics", "All 312 videos + Excel", "Approach & docs"]
-    )
-    with tab_cmp:
-        results.render(client)
-    with tab_vid:
-        videos.render(client)
-    with tab_doc:
-        approach.render(client)
 
 
 def _admin_hub(client: ApiClient) -> None:
@@ -59,7 +44,7 @@ def _admin_hub(client: ApiClient) -> None:
 
 USER_PAGES = {
     "Detect": detect.render,
-    "Results": _results_hub,
+    "Results": results.render,
 }
 ADMIN_PAGES = {
     "Presentation mode": present.render,
@@ -75,7 +60,7 @@ def _model_status(client: ApiClient) -> None:
         return
     if s.get("available"):
         auc = s["metrics"]["nested_auc"]["point"]
-        st.sidebar.caption(f"Live model: **{s['version']}** · CV AUC {auc:.2f}")
+        st.sidebar.caption(f"Live model: **{s['version']}** · test AUC {auc:.2f}")
     else:
         st.sidebar.warning("No trained model yet.")
 
@@ -92,19 +77,11 @@ def _probe_open_api() -> tuple[ApiClient, str] | None:
 
 def main() -> None:
     st.set_page_config(
-        page_title="TruthLens · Team Gradient Debuggers",
+        page_title="TruthLens",
         page_icon=None,
         layout="wide",
     )
-    mode = st.sidebar.segmented_control(
-        "Theme",
-        ["Dark", "Light"],
-        default="Dark",
-        key="theme_mode",
-        width="stretch",
-    )
-    theme = "light" if mode == "Light" else "dark"
-    inject_css(theme)
+    inject_css()  # light or dark is Streamlit's choice (menu, top right)
 
     open_conn = _probe_open_api()
     client: ApiClient | None = None
@@ -132,26 +109,23 @@ def main() -> None:
     render_hero3d(
         verdict=last.get("verdict") if isinstance(last, dict) else None,
         p_fake=last.get("p_fake") if isinstance(last, dict) else None,
-        height=210 if client is not None else 278,
-        theme=theme,
+        height=278,
     )
     if client is None or role is None:
         if not st.session_state.get("api_key"):
             st.info("Enter your API key in the sidebar to begin.")
-        team_sidebar_badge()
-        team_footer()
+        footer()
         return
     if open_conn is None:
         st.sidebar.success(f"Signed in as {role}")
     _model_status(client)
     pages = {**USER_PAGES, **(ADMIN_PAGES if role == "admin" else {})}
     choice = st.sidebar.radio("Page", list(pages))
-    team_sidebar_badge()
     try:
         pages[choice](client)
     except ApiError as exc:
         st.error(str(exc))
-    team_footer()
+    footer()
 
 
 main()

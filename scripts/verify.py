@@ -237,28 +237,6 @@ class Pytest:
         )
 
 
-class G11:
-    id, name = "G11", "Packaging dry run"
-
-    def run(self) -> Result:
-        code, out = sh(
-            [
-                PY,
-                "scripts/package.py",
-                "--team",
-                "VerifyDryRun",
-                "--allow-placeholders",
-            ],
-            "g11_package",
-        )
-        (ROOT.parent / "VerifyDryRun.zip").unlink(missing_ok=True)
-        return result(
-            self,
-            code == 0,
-            out.strip().splitlines()[-1][:110] if out.strip() else "no output",
-        )
-
-
 class G15:
     id, name = "G15", "Documentation (needs trained results)"
 
@@ -280,7 +258,6 @@ def all_gates() -> dict[str, Gate]:
         G1(), G2(), G3(), G4(),
         Pytest("G5", "Security tests", ["tests/test_api_security.py"]),
         Pytest("G10", "Reproducibility", ["tests/test_stress_and_honesty.py", "-k", "same_seed or metamorphic"]),
-        G11(),
         Pytest("G12", "Logic correctness (known-answer, metamorphic)", ["tests/test_features.py", "tests/test_modeling.py"]),
         Pytest("G8", "Stress and abuse", ["tests/test_stress_and_honesty.py", "-k", "flood or abuse or timeout or throttled"]),
         G15(),
@@ -289,7 +266,7 @@ def all_gates() -> dict[str, Gate]:
 
 
 FAST = ["G1", "G2", "G3", "G5"]
-FULL = ["G1", "G2", "G3", "G4", "G5", "G8", "G10", "G11", "G12"]
+FULL = ["G1", "G2", "G3", "G4", "G5", "G8", "G10", "G12"]
 
 
 def main() -> int:

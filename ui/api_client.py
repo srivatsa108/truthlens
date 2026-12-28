@@ -101,6 +101,13 @@ class ApiClient:
     def results_xlsx(self) -> bytes:
         return self._call("GET", "/v1/results/xlsx").content
 
+    def analyze_url(self, url: str, stability: bool = False) -> dict[str, Any]:
+        r = self._call(
+            "POST", "/v1/analyze-url", json={"url": url, "stability": stability},
+            timeout=300,
+        )  # fmt: skip
+        return r.json()  # type: ignore[no-any-return]
+
     def analyze(
         self, name: str, data: bytes, stability: bool = False
     ) -> dict[str, Any]:

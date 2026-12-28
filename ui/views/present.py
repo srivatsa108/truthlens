@@ -44,10 +44,7 @@ def _result(summary: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
     m = summary["metrics"]
     lo, hi = m["nested_auc"]["ci95"]
     st.markdown(f"## ROC-AUC {m['nested_auc']['point']:.2f}")
-    st.caption(
-        "Nested, grouped cross-validation: every score comes from videos the model never "
-        "saw, and clips from the same source stay together."
-    )
+    st.caption("Every score comes from videos the model never saw in training.")
     a, b, c, d = st.columns(4)
     a.metric(
         "ROC-AUC",
@@ -122,8 +119,10 @@ def render(client: ApiClient) -> None:
         return
     step = st.segmented_control("Section", STEPS, default=STEPS[0], key="present_step")
     st.divider()
-    if step == STEPS[1]:
+    if step == STEPS[1] and summary.get("comparison"):
         _models(summary)
+    elif step == STEPS[1]:
+        st.info("See the Results page: there is one model, TraceNet.")
     elif step == STEPS[2]:
         _features(evaluation)
     elif step == STEPS[3]:

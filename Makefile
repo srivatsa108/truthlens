@@ -1,17 +1,17 @@
 # TruthLens. Run `make help`. Uses the project virtualenv if it exists.
 PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 BIN     := $(dir $(PY))
-TEAM    ?= TeamName
 
 .PHONY: help install lint format type test cov audit security build up down pin-digests \
-        api ui docs-check package verify verify-fast verify-stress verify-accuracy
+        api ui docs-check verify verify-fast verify-stress verify-accuracy
 
 help:
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/' || true
 
 install:  ## create .venv and install pinned dependencies (Python 3.12)
 	python3.12 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.txt \
-	  && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pip install --no-deps -e .
+	  && .venv/bin/pip install -r requirements-dev.txt -r requirements-train.txt \
+	  && .venv/bin/pip install --no-deps -e .
 
 lint:  ## ruff lint and format check
 	$(BIN)ruff check src ui tests scripts && $(BIN)ruff format --check src ui tests scripts
@@ -50,7 +50,7 @@ down:
 pin-digests:  ## print the digest of the base image so it can be pinned in the Dockerfiles
 	docker buildx imagetools inspect python:3.12-slim | grep -m1 Digest
 
-api:  ## run the API locally (needs TRUTHLENS_USER_KEY and TRUTHLENS_ADMIN_KEY)
+api:  ## run the API locally (no login unless TRUTHLENS_AUTH_DISABLED=false)
 	$(BIN)uvicorn --factory truthlens.api.main:app_factory --host 127.0.0.1 --port 8000 --no-server-header
 
 ui:  ## run the UI locally
@@ -58,9 +58,6 @@ ui:  ## run the UI locally
 
 docs-check:  ## every number in the docs comes from a generated section; no placeholders left
 	$(PY) scripts/docs_check.py
-
-package:  ## build $(TEAM).zip and verify it has no videos, .env or secrets
-	$(PY) scripts/package.py --team $(TEAM)
 
 verify:  ## every gate (G1-G5, G8, G10-G12); add WITH_DOCS=1 once real results exist
 	$(PY) scripts/verify.py $(if $(WITH_DOCS),--with-docs,)

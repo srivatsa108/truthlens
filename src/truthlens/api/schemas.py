@@ -29,3 +29,10 @@ class FreezeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     frozen: bool
     phrase: str = Field(default="", max_length=64)
+
+
+class UrlRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    url: str = Field(min_length=1, max_length=2000)
+    stability: bool = False

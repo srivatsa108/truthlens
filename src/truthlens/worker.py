@@ -3,7 +3,7 @@
 Usage: python -m truthlens.worker <mode> <video-path>
 Modes: features (cached, for batch and training), detect (features plus
 thumbnails and per-frame stats), stability (features of mild perturbed copies),
-cnn_frames (the evenly spaced frames the CNN model was trained on).
+tracenet_frames (the frames the TraceNet model reads).
 Prints one JSON object to stdout and nothing else.
 """
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import sys
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -19,8 +20,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from truthlens.cnn.crops import read_square_crops
-from truthlens.cnn.frames import CNN_FRAMES, CNN_SIZE, read_frames
+from truthlens.cnnrnn.data import read_video
 from truthlens.config import AppConfig, Settings, load_config
 from truthlens.domain.models import Frame, SampledVideo
 from truthlens.errors import TruthLensError
@@ -84,36 +84,22 @@ def perturbations(video: SampledVideo) -> list[tuple[str, SampledVideo]]:
     ]
 
 
-def cnn_frames(path: Path, cfg: AppConfig) -> dict[str, Any]:
+def tracenet_frames(path: Path, cfg: AppConfig) -> dict[str, Any]:
     """Probe, enforce the upload caps, then decode the model's frames."""
-    check_caps(probe(path, cfg.limits.ffprobe_timeout_s), cfg)
-    frames = read_frames(path, CNN_FRAMES, CNN_SIZE)
-    return {
-        "shape": list(frames.shape),
-        "frames_b64": base64.b64encode(frames.tobytes()).decode(),
-    }
-
-
-def cnn_multiscale(path: Path, cfg: AppConfig) -> dict[str, Any]:
-    """Probe, enforce caps, then decode 160 px global frames and 2-crop 224 px squares."""
     meta = probe(path, cfg.limits.ffprobe_timeout_s)
     check_caps(meta, cfg)
-    frames = read_frames(path, CNN_FRAMES, CNN_SIZE)
-    crops = read_square_crops(path, CNN_FRAMES, 224)
+    with tempfile.TemporaryDirectory() as tmp:
+        frames = read_video(path, Path(tmp) / "norm.mp4")
     return {
         "video_info": asdict(meta),
         "shape": list(frames.shape),
         "frames_b64": base64.b64encode(frames.tobytes()).decode(),
-        "crops_shape": list(crops.shape),
-        "crops_b64": base64.b64encode(crops.tobytes()).decode(),
     }
 
 
 def run(mode: str, path: Path, cfg: AppConfig, settings: Settings) -> dict[str, Any]:
-    if mode == "cnn_frames":
-        return cnn_frames(path, cfg)
-    if mode == "cnn_multiscale":
-        return cnn_multiscale(path, cfg)
+    if mode == "tracenet_frames":
+        return tracenet_frames(path, cfg)
     extractors = registry.build(cfg.features.enabled, cfg.features.use_metadata)
     cache = settings.cache_dir if mode == "features" else None
     pipe = FeaturePipeline(cfg, extractors, cache)
@@ -144,8 +130,7 @@ def main(argv: list[str]) -> int:
         "features",
         "detect",
         "stability",
-        "cnn_frames",
-        "cnn_multiscale",
+        "tracenet_frames",
     }:
         print(json.dumps({"error": "bad arguments"}))
         return 2
