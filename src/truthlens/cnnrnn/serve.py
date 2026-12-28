@@ -19,9 +19,10 @@ from truthlens.cnnrnn.train import CROP
 @dataclass(frozen=True)
 class TraceScore:
     p_fake: float
-    band: tuple[float, float]  # spread over other crops and the mirror image
-    frame_probs: NDArray[np.float64]  # score after reading up to each frame
-    attention: NDArray[np.float64]  # how much each frame counted
+    band: tuple[float, float]  # spread over windows, other crops and the mirror image
+    frame_probs: NDArray[np.float64]  # first window: score after reading each frame
+    attention: NDArray[np.float64]  # first window: how much each frame counted
+    window_probs: NDArray[np.float64]  # each window on its own
 
 
 def _views(frames: FrameStack) -> torch.Tensor:
@@ -39,17 +40,21 @@ def _views(frames: FrameStack) -> torch.Tensor:
 
 @torch.no_grad()
 def score(model: TraceNet, platt: Platt, frames: FrameStack) -> TraceScore:
-    x = _views(frames)
+    """`frames` is one window (T, H, W, 3) or several (W, T, H, W, 3)."""
+    windows = frames if frames.ndim == 5 else frames[None]
     model.eval()
-    logits = model(x).double().numpy()
-    probs = platt(logits)
-    h, w = model._states(x[:1])  # noqa: SLF001 - same package
+    logits = np.stack([model(_views(w)).double().numpy() for w in windows])
+    centre = logits[:, 0]
+    every = platt(logits)
+    overall = float(platt(np.array([centre.mean()]))[0])
+    h, w = model._states(_views(windows[0])[:1])  # noqa: SLF001 - same package
     running = model.head(h[0]).squeeze(1).double().numpy()
     return TraceScore(
-        p_fake=float(probs[0]),
-        band=(float(probs.min()), float(probs.max())),
+        p_fake=overall,
+        band=(min(float(every.min()), overall), max(float(every.max()), overall)),
         frame_probs=platt(running),
         attention=w[0].double().numpy(),
+        window_probs=platt(centre),
     )
 
 

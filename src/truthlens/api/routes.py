@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import re
 import tempfile
+import threading
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import pandas as pd
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import PlainTextResponse, Response
 from slowapi import Limiter
 
@@ -29,9 +32,12 @@ from truthlens.errors import (
     Forbidden,
     NotFound,
     PayloadTooLarge,
+    TooManyRequests,
     UploadRejected,
 )
 from truthlens.ingest.fetch_url import fetch
+from truthlens.ingest.provenance import inspect
+from truthlens.ingest.social import fetch_site, is_site_link
 from truthlens.ingest.validator import (
     extension_of,
     has_video_magic,
@@ -40,6 +46,7 @@ from truthlens.ingest.validator import (
 )
 from truthlens.modeling.labels import list_videos
 from truthlens.services.excel_export import results_workbook
+from truthlens.services.feedback import record
 from truthlens.services.verify import quick_verify
 
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -51,11 +58,22 @@ REPORT_FILES = {
     "feature_hypotheses": "FEATURE_HYPOTHESES.md",
 }
 UNFREEZE_PHRASE = "UNFREEZE MODEL"
+MAX_PARALLEL = 2  # analyses running at the same time
 
 
 def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
     r = APIRouter()
     cfg = deps.cfg
+    slots = threading.BoundedSemaphore(MAX_PARALLEL)
+
+    @contextlib.contextmanager
+    def busy() -> Iterator[None]:
+        if not slots.acquire(timeout=20):
+            raise TooManyRequests("The server is busy. Try again in a moment.")
+        try:
+            yield
+        finally:
+            slots.release()
 
     def need(request: Request, minimum: Role) -> Role:
         return require_role(guard, request, minimum)
@@ -69,12 +87,8 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
         return {"role": need(request, "user"), "frozen": deps.frozen()}
 
     # ---- detect -------------------------------------------------------
-    @r.post("/v1/analyze")
-    @limiter.limit("30/minute")  # type: ignore[untyped-decorator]
-    def analyze(
-        request: Request, file: Annotated[UploadFile, File()], stability: bool = False
-    ) -> dict[str, Any]:  # noqa: B008
-        need(request, "user")
+    def save_upload(request: Request, file: UploadFile) -> Path:
+        """Copy an upload to a temporary file after checking size, type and content."""
         length = request.headers.get("content-length")
         cap = cfg.limits.max_upload_mb * 1024 * 1024
         if length and length.isdigit() and int(length) > cap + 1024 * 1024:
@@ -98,7 +112,26 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
                         )
                     out.write(chunk)
             validate_upload(name, head, size, cfg)
-            return deps.service().analyze(tmp, with_stability=stability)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
+        return tmp
+
+    def answer_for(path: Path, stability: bool) -> dict[str, Any]:
+        with busy():
+            result = deps.service().analyze(path, with_stability=stability)
+            result["provenance"] = inspect(path)
+        return result
+
+    @r.post("/v1/analyze")
+    @limiter.limit("30/minute")  # type: ignore[untyped-decorator]
+    def analyze(
+        request: Request, file: Annotated[UploadFile, File()], stability: bool = False
+    ) -> dict[str, Any]:  # noqa: B008
+        need(request, "user")
+        tmp = save_upload(request, file)
+        try:
+            return answer_for(tmp, stability)
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -106,12 +139,37 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
     @limiter.limit("10/minute")  # type: ignore[untyped-decorator]
     def analyze_url(request: Request, body: UrlRequest) -> dict[str, Any]:
         need(request, "user")
-        tmp = Path(tempfile.gettempdir()) / f"tl_{uuid.uuid4().hex}.video"
+        tmp = Path(tempfile.gettempdir()) / f"tl_{uuid.uuid4().hex}.mp4"
+        cap = cfg.limits.max_upload_mb * 1024 * 1024
         try:
-            fetch(body.url, tmp, cfg.limits.max_upload_mb * 1024 * 1024)
-            return deps.service().analyze(tmp, with_stability=body.stability)
+            with busy():
+                if is_site_link(body.url):
+                    fetch_site(body.url, tmp, cap)
+                else:
+                    fetch(body.url, tmp, cap)
+            return answer_for(tmp, body.stability)
         finally:
             tmp.unlink(missing_ok=True)
+
+    @r.post("/v1/feedback")
+    @limiter.limit("10/minute")  # type: ignore[untyped-decorator]
+    def feedback(
+        request: Request,
+        answer: Annotated[Literal["real", "ai", "unsure"], Form()],
+        verdict: Annotated[Literal["likely real", "uncertain", "likely AI"], Form()],
+        p_fake: Annotated[float, Form(ge=0.0, le=1.0)],
+        model: Annotated[str, Form(pattern=r"^[A-Za-z0-9._-]{1,32}$")],
+        consent: Annotated[bool, Form()] = False,
+        file: Annotated[UploadFile | None, File()] = None,
+    ) -> dict[str, Any]:
+        need(request, "user")
+        tmp = save_upload(request, file) if consent and file is not None else None
+        try:
+            kept = record(deps.work_dir, answer, verdict, p_fake, model, tmp)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+        return {"saved": True, "video_kept": kept}
 
     # ---- folders and jobs (admin) ---------------------------------------
     @r.get("/v1/folders")

@@ -2,6 +2,7 @@
 
 Usage (after scripts/get_datasets.py):
   python scripts/train_cnn_rnn.py --train ../external/genbuster-train \
+    --train ../external/genvideo \
     --test new_videos=../external/genbuster-bench/id \
     --test unseen_generators=../external/genbuster-bench/ood \
     --test newest_generators=../external/genbuster-bench/wild \
@@ -50,7 +51,10 @@ def _interval(y: NDArray[np.int_], p: NDArray[np.float64]) -> list[float]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--train", type=Path, required=True, help="real/ and ai/ folders")
+    ap.add_argument(
+        "--train", type=Path, required=True, action="append",
+        help="folder with real/ and ai/ inside; repeat for several datasets",
+    )  # fmt: skip
     ap.add_argument("--test", action="append", default=[], metavar="NAME=DIR")
     ap.add_argument("--supplied", type=Path)
     ap.add_argument("--out", type=Path, default=ROOT / "work" / "cnn_rnn")
@@ -64,7 +68,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{name}: {len(kept)} videos, {len(failed)} unreadable", flush=True)
         return kept, files
 
-    items, files = ready(collect(args.train), "training data")
+    items, files = ready(
+        [i for root in args.train for i in collect(root)], "training data"
+    )
     try:
         tr, va = holdout(items)
     except ValueError as exc:

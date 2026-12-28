@@ -12,11 +12,11 @@ from ui.common import DISCLAIMER, verdict_card
 HOW_IT_WORKS = [
     (
         "1. Add a video",
-        "Drop in a short clip or paste a link to one. It is deleted after analysis.",
+        "Drop in short clips or paste a link. Videos are deleted after analysis.",
     ),
     (
         "2. Analyse",
-        "We read 8 frames from the first 2 seconds with TraceNet, our own network trained from scratch: picture, noise residual and change over time.",
+        "TraceNet, our own network trained from scratch, reads up to three 2 second windows: picture, noise residual and change over time.",
     ),
     (
         "3. Read the verdict",
@@ -82,9 +82,7 @@ def _frames(j: dict[str, Any]) -> None:
     if has_cam:
         st.caption(
             "**Grad-CAM:** warm/red regions influenced the score most. This shows what the "
-            "model looked at, not where a video was edited. Heat on the background, "
-            "microphone or captions, not the face, means the score is driven by the scene "
-            "and should be trusted less."
+            "model looked at, not where a video was edited."
         )
     cols = st.columns(min(4, len(frames)))
     for i, f in enumerate(frames):
@@ -138,8 +136,8 @@ def _analysis(j: dict[str, Any]) -> None:
             h.metric("Share of frames", f"{samp.get('share_of_frames', 0):.1%}")
             st.caption(
                 (
-                    f"Frames are spread evenly over the first {samp['seconds_examined']} seconds. "
-                    if samp.get("seconds_examined")
+                    f"{samp['windows']} window(s), {samp['seconds_examined']} s in total. "
+                    if samp.get("windows")
                     else "Frames are spread evenly over the whole clip. "
                 )
                 + f"Codec {info.get('codec', '?')}, "
@@ -171,6 +169,70 @@ def _analysis(j: dict[str, Any]) -> None:
             )
 
 
+def _provenance(res: dict[str, Any]) -> None:
+    """What the file says about itself, kept apart from the model's verdict."""
+    prov = res.get("provenance")
+    if not prov:
+        return
+    cred, tags = prov.get("credentials"), prov.get("tags") or {}
+    if prov.get("ai_declared"):
+        st.error(
+            "**The file declares itself AI-generated** in its Content Credentials "
+            f"(signature state: {cred['state']})."
+        )
+    with st.expander("What the file says about itself", expanded=bool(cred)):
+        if cred:
+            st.markdown(
+                f"**Content Credentials (C2PA):** made with {cred['made_with']}, signed by "
+                f"{cred['signed_by']}. Signature state: {cred['state']}."
+            )
+        else:
+            st.markdown(
+                "**Content Credentials (C2PA):** none found. Most videos have none and "
+                "re-uploading usually removes them, so this says nothing either way."
+            )
+        if tags:
+            st.json(tags)
+            st.caption("Tags are plain text that anyone can change.")
+
+
+def _feedback(
+    client: ApiClient, res: dict[str, Any], video: tuple[str, bytes] | None, key: str
+) -> None:
+    done = f"feedback_done_{key}"
+    if st.session_state.get(done):
+        st.success("Thank you. Your answer was saved.")
+        return
+    with st.expander("Was this right? Tell us"):
+        answer = st.radio(
+            "What is this video really?",
+            ["Real", "AI-generated", "Not sure"],
+            index=None,
+            key=f"answer_{key}",
+        )
+        consent = video is not None and st.checkbox(
+            "You may keep a copy of this video to improve the model",
+            key=f"consent_{key}",
+        )
+        st.caption("Without the box ticked, only your answer and the score are stored.")
+        if st.button("Send", key=f"send_{key}", disabled=answer is None):
+            fields = {
+                "answer": {"Real": "real", "AI-generated": "ai"}.get(
+                    str(answer), "unsure"
+                ),
+                "verdict": res["verdict"],
+                "p_fake": f"{res['p_fake']:.4f}",
+                "model": res["justification"]["model_level"]["version"],
+                "consent": "true" if consent else "false",
+            }
+            try:
+                client.feedback(fields, video if consent else None)
+                st.session_state[done] = True
+                st.rerun()
+            except ApiError as exc:
+                st.error(str(exc))
+
+
 def _show(res: dict[str, Any]) -> None:
     j = res["justification"]
     lo, hi = res["confidence_band"]
@@ -182,9 +244,17 @@ def _show(res: dict[str, Any]) -> None:
         st.warning(qw)
     if first:
         st.markdown(f"**Main reason:** {first}")
-    elif j.get("counterfactual"):
-        st.markdown(f"**Summary:** {j['counterfactual']}")
+    elif j.get("reasoning"):
+        st.markdown(f"**Summary:** {j['reasoning'][0]}")
     st.caption(DISCLAIMER)
+    st.download_button(
+        "Download report (HTML)",
+        res["report_html"],
+        "truthlens_report.html",
+        "text/html",
+        icon=":material/download:",
+    )
+    _provenance(res)
     _analysis(j)
     if j.get("frames"):
         _frames(j)
@@ -207,12 +277,6 @@ def _show(res: dict[str, Any]) -> None:
         with model:
             _model(j)
         st.caption(j["band_note"])
-        st.download_button(
-            "Download report (HTML)",
-            res["report_html"],
-            "truthlens_report.html",
-            "text/html",
-        )
 
 
 def _how_it_works() -> None:
@@ -231,11 +295,70 @@ def _how_it_works() -> None:
         )
 
 
+MAX_FILES = 5
+Result = dict[str, Any]
+
+
+def _run(client: ApiClient, ups: list[Any], link: str, check: bool, right: Any) -> None:
+    """Analyse the link, or each file in turn; one bad file does not stop the rest."""
+    jobs: list[tuple[str, bytes | None]] = (
+        [(link, None)] if link else [(u.name, u.getvalue()) for u in ups]
+    )
+    done: list[tuple[str, Result, bytes | None]] = []
+    with right, st.spinner("Analysing. Videos are deleted afterwards."):
+        for name, data in jobs:
+            try:
+                res = (
+                    client.analyze_url(name, check)
+                    if data is None
+                    else client.analyze(name, data, check)
+                )
+                done.append((name, res, data))
+            except ApiError as exc:
+                st.error(f"{name}: {exc}" if len(jobs) > 1 else str(exc))
+    st.session_state["detect_results"] = done
+    st.session_state["detect_run"] = st.session_state.get("detect_run", 0) + 1
+    if done:
+        st.session_state["detect_result"] = done[0][1]
+    else:
+        st.session_state.pop("detect_result", None)
+
+
+def _results(client: ApiClient) -> None:
+    done = st.session_state["detect_results"]
+    pick = 0
+    if len(done) > 1:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "video": n,
+                        "verdict": r["verdict"],
+                        "AI score": f"{r['p_fake']:.0%}",
+                    }
+                    for n, r, _ in done
+                ]
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+        pick = st.selectbox(
+            "Show details for", range(len(done)), format_func=lambda i: done[i][0]
+        )
+    name, res, data = done[pick]
+    st.session_state["detect_result"] = res
+    st.caption(f"Result for {name}")
+    _show(res)
+    video = (name, data) if data is not None else None
+    _feedback(client, res, video, f"{st.session_state['detect_run']}_{pick}")
+
+
 def render(client: ApiClient) -> None:
     st.header("Detect")
-    st.caption("Is this video real or AI-generated? Upload a clip or paste a link.")
+    st.caption("Is this video real or AI-generated? Upload clips or paste a link.")
     left, right = st.columns([2, 3], gap="large")
-    up, link = None, ""
+    ups: list[Any] = []
+    link = ""
     with left:
         from_link = (
             st.radio("Source", ["Upload a file", "Paste a link"], horizontal=True)
@@ -243,42 +366,35 @@ def render(client: ApiClient) -> None:
         )
         if from_link:
             link = st.text_input(
-                "Link to a video file (mp4, mov or webm)",
-                placeholder="https://example.com/clip.mp4",
-                help="The video file itself. YouTube and social media pages do not work.",
+                "Link to a video",
+                placeholder="https://youtube.com/... or https://example.com/clip.mp4",
+                help="A video file, or a page on YouTube, Vimeo, TikTok, Instagram, X, "
+                "Facebook or Reddit. Only the first 30 seconds are used.",
             ).strip()
         else:
-            up = st.file_uploader(
-                "Upload a short video (mp4, mov or webm)", type=["mp4", "mov", "webm"]
+            ups = st.file_uploader(
+                f"Upload up to {MAX_FILES} short videos (mp4, mov or webm)",
+                type=["mp4", "mov", "webm"],
+                accept_multiple_files=True,
             )
-            if up is not None:
-                st.video(up)
+            if len(ups) == 1:
+                st.video(ups[0])
+            if len(ups) > MAX_FILES:
+                st.warning(f"Only the first {MAX_FILES} are analysed.")
+                ups = ups[:MAX_FILES]
         check = st.checkbox(
             "Also run the stability check",
-            help="Re-scores re-encoded copies to see if the verdict holds. Slower.",
+            help="Re-scores altered copies to see if the verdict holds. Slower.",
         )
-        ready = bool(link) if from_link else up is not None
+        ready = bool(link) if from_link else bool(ups)
         go = st.button("Analyse", type="primary", disabled=not ready)
         if not ready:
             st.caption("Choose a video to enable analysis.")
     if ready and go:
-        try:
-            with right, st.spinner("Analysing. The video is deleted afterwards."):
-                if from_link:
-                    res, name = client.analyze_url(link, check), link
-                else:
-                    res, name = client.analyze(up.name, up.getvalue(), check), up.name
-                st.session_state["detect_result"] = res
-                st.session_state["detect_name"] = name
-        except ApiError as exc:
-            st.session_state.pop("detect_result", None)
-            right.error(str(exc))
+        _run(client, ups, link, check, right)
     with right:
-        if "detect_result" in st.session_state:
-            st.caption(
-                f"Result for {st.session_state.get('detect_name', 'the last video')}"
-            )
-            _show(st.session_state["detect_result"])
+        if st.session_state.get("detect_results"):
+            _results(client)
         else:
             st.subheader("How it works")
             _how_it_works()

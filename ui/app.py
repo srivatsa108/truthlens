@@ -16,28 +16,19 @@ from ui.common import footer, inject_css
 from ui.hero3d import render_hero3d
 from ui.views import (
     batch,
-    dataset,
     detect,
     models,
-    present,
     results,
-    train,
 )
 
 API_URL = os.environ.get("TRUTHLENS_API_URL", "http://127.0.0.1:8000")
 
 
 def _admin_hub(client: ApiClient) -> None:
-    """One Admin workspace combining dataset audit, batch, training, and models."""
-    tab_ds, tab_bt, tab_tr, tab_md = st.tabs(
-        ["Dataset audit", "Batch test", "Train & validate", "Models & settings"]
-    )
-    with tab_ds:
-        dataset.render(client)
+    """Batch scoring of server folders, and the model registry."""
+    tab_bt, tab_md = st.tabs(["Batch test", "Models & settings"])
     with tab_bt:
         batch.render(client)
-    with tab_tr:
-        train.render(client)
     with tab_md:
         models.render(client)
 
@@ -47,7 +38,6 @@ USER_PAGES = {
     "Results": results.render,
 }
 ADMIN_PAGES = {
-    "Presentation mode": present.render,
     "Admin": _admin_hub,
 }
 
@@ -65,9 +55,19 @@ def _model_status(client: ApiClient) -> None:
         st.sidebar.warning("No trained model yet.")
 
 
+def _visitor() -> str:
+    """This browser's address, so API rate limits are per visitor."""
+    if os.environ.get("TRUTHLENS_BEHIND_PROXY", "").lower() == "true":
+        # The proxy appends the address it saw; anything before it is the client's claim.
+        forwarded = str(st.context.headers.get("X-Forwarded-For", ""))
+        if forwarded:
+            return forwarded.split(",")[-1].strip()
+    return str(st.context.ip_address or "")
+
+
 def _probe_open_api() -> tuple[ApiClient, str] | None:
     """If the API itself has TRUTHLENS_AUTH_DISABLED=true, connect without a key prompt."""
-    probe = ApiClient(API_URL, "")
+    probe = ApiClient(API_URL, "", _visitor())
     try:
         role = str(probe.me()["role"])
     except ApiError:
@@ -88,6 +88,16 @@ def main() -> None:
     role: str | None = None
     if open_conn is not None:
         client, role = open_conn
+        with st.sidebar.expander("Admin sign in"):
+            key = st.text_input(
+                "Admin key", type="password", key="api_key", autocomplete="off"
+            )
+        if key:
+            signed = ApiClient(API_URL, key, _visitor())
+            try:
+                client, role = signed, str(signed.me()["role"])
+            except ApiError as exc:
+                st.sidebar.error(str(exc))
     else:
         st.sidebar.header("Access")
         key = st.sidebar.text_input(
@@ -98,7 +108,7 @@ def main() -> None:
             help="Kept in this browser session only.",
         )
         if key:
-            cand = ApiClient(API_URL, key)
+            cand = ApiClient(API_URL, key, _visitor())
             try:
                 role = str(cand.me()["role"])
                 client = cand

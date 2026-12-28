@@ -173,7 +173,7 @@ class Settings(BaseSettings):
     user_key: str = ""
     admin_key: str = ""
     model_frozen: bool = False
-    # No login: every request is served as admin. Set false to require API keys.
+    # No login to analyse videos. Admin pages always need TRUTHLENS_ADMIN_KEY.
     auth_disabled: bool = Field(
         True, validation_alias=AliasChoices("TRUTHLENS_AUTH_DISABLED")
     )

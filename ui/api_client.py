@@ -12,9 +12,11 @@ class ApiError(Exception):
 
 
 class ApiClient:
-    def __init__(self, base_url: str, key: str) -> None:
+    def __init__(self, base_url: str, key: str, visitor: str = "") -> None:
         self._base = base_url.rstrip("/")
         self._headers = {"X-API-Key": key}
+        if visitor:
+            self._headers["X-Visitor"] = visitor
 
     def _call(self, method: str, path: str, **kw: Any) -> requests.Response:
         try:
@@ -106,6 +108,13 @@ class ApiClient:
             "POST", "/v1/analyze-url", json={"url": url, "stability": stability},
             timeout=300,
         )  # fmt: skip
+        return r.json()  # type: ignore[no-any-return]
+
+    def feedback(
+        self, fields: dict[str, str], video: tuple[str, bytes] | None = None
+    ) -> dict[str, Any]:
+        files = {"file": (video[0], video[1], "video/mp4")} if video else None
+        r = self._call("POST", "/v1/feedback", data=fields, files=files, timeout=120)
         return r.json()  # type: ignore[no-any-return]
 
     def analyze(

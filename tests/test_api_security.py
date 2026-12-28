@@ -247,10 +247,10 @@ def test_settings_accept_plain_and_prefixed_path_names(
     )
 
 
-def test_demo_switch_serves_everyone_as_admin() -> None:
+def test_open_switch_serves_everyone_as_user_only() -> None:
     from truthlens.api.security import AuthGuard
 
-    assert AuthGuard("u" * 32, "a" * 32, disabled=True).role_for(None, "c") == "admin"
+    assert AuthGuard("u" * 32, "a" * 32, disabled=True).role_for(None, "c") == "user"
     guard = AuthGuard("u" * 32, "a" * 32)
     with pytest.raises(AuthRequired):
         guard.role_for(None, "c")

@@ -7,13 +7,17 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
 import numpy as np
 
-from truthlens.cnn.frames import FrameStack, cache_path, read_frames, source_group
+from truthlens.cnn.frames import FrameStack, cache_path, source_group
 from truthlens.errors import DecodeError
 
-# 8 frames over the first 2 s: short generated clips and long real ones look alike.
+# The model reads 8 frames. Stored at 8 per second, every 2nd frame spans 2 s.
 FRAMES, SIZE, SECONDS = 8, 160, 2
+RATE, STRIDE = 8, 2
+CACHED = 24  # 3 s per training video, so training can also read faster or slower
+WINDOWS, MAX_SECONDS = 3, 30
 EXTENSIONS = {".mp4", ".mov", ".webm", ".avi", ".mkv"}
 SUPPLIED = (("original_videos", 0), ("fake_reels", 1))
 LABELS = (("real", 0), ("ai", 1))
@@ -67,12 +71,12 @@ def holdout(
     return [i for i in range(len(items)) if i not in held], sorted(val)
 
 
-def normalise(src: Path, dst: Path) -> None:
+def normalise(src: Path, dst: Path, seconds: int) -> None:
     """Same size, frame rate and codec for every video, so format cannot give the class away."""
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file",
-        "-i", str(src), "-t", str(SECONDS), "-an",
-        "-vf", "fps=25,scale=320:320:force_original_aspect_ratio=increase,crop=320:320",
+        "-i", str(src), "-t", str(seconds), "-an",
+        "-vf", f"fps={RATE},scale=320:320:force_original_aspect_ratio=increase,crop=320:320",
         "-c:v", "libx264", "-crf", "28", "-pix_fmt", "yuv420p", str(dst),
     ]  # fmt: skip
     try:
@@ -81,19 +85,61 @@ def normalise(src: Path, dst: Path) -> None:
         raise DecodeError("The video could not be normalised.") from exc
 
 
-def read_video(video: Path, scratch: Path) -> FrameStack:
-    """The frames the model sees. Training and uploads both come through here."""
+def _decode(video: Path, scratch: Path, seconds: int) -> FrameStack:
+    """Every frame of the first `seconds`, normalised, at RATE per second."""
     try:
-        normalise(video.resolve(), scratch)
-        return read_frames(scratch, FRAMES, SIZE)
+        normalise(video.resolve(), scratch, seconds)
+        cap = cv2.VideoCapture(str(scratch))
+        out: list[np.ndarray] = []
+        try:
+            while len(out) < seconds * RATE:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                small = cv2.resize(frame, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
+                out.append(cv2.cvtColor(small, cv2.COLOR_BGR2RGB))
+        finally:
+            cap.release()
     finally:
         scratch.unlink(missing_ok=True)
+    if len(out) < 2:
+        raise DecodeError("The video has too few frames.")
+    return np.stack(out).astype(np.uint8)
+
+
+def window(clip: FrameStack, stride: int, start: int = 0) -> FrameStack:
+    """FRAMES frames, `stride` apart. Short clips use a smaller step, never a freeze."""
+    n = len(clip)
+    if n < FRAMES:
+        out: FrameStack = np.asarray(clip)[
+            np.linspace(0, n - 1, FRAMES).round().astype(int)
+        ]
+        return out
+    stride = max(1, min(stride, (n - 1) // (FRAMES - 1)))
+    start = max(0, min(start, n - 1 - stride * (FRAMES - 1)))
+    picked: FrameStack = np.asarray(clip)[start : start + stride * FRAMES : stride]
+    return picked
+
+
+def read_video(video: Path, scratch: Path) -> FrameStack:
+    """The stored training frames: up to CACHED of them."""
+    return _decode(video, scratch, CACHED // RATE)
+
+
+def read_windows(video: Path, scratch: Path) -> tuple[FrameStack, list[float]]:
+    """Up to WINDOWS windows spread over the video, and when each one starts."""
+    clip = _decode(video, scratch, MAX_SECONDS)
+    last = len(clip) - 1 - STRIDE * (FRAMES - 1)
+    count = 1 if last <= 0 else min(WINDOWS, 1 + last // (FRAMES * STRIDE // 2))
+    starts = [int(round(s)) for s in np.linspace(0, max(last, 0), count)]
+    stack = np.stack([window(clip, STRIDE, s) for s in starts])
+    return stack, [s / RATE for s in starts]
 
 
 def frames_for(video: Path, cache: Path) -> Path:
-    """Path of the cached (FRAMES, SIZE, SIZE, 3) array for one video."""
+    """Path of the cached (up to CACHED, SIZE, SIZE, 3) array for one video."""
     cache.mkdir(parents=True, exist_ok=True)
-    target = cache_path(cache, video, FRAMES, SIZE)
+    target = cache_path(cache, video, CACHED, SIZE)
     if not target.exists():
         frames = read_video(video, target.with_suffix(".norm.mp4"))
         tmp = target.with_suffix(".tmp.npy")

@@ -1,8 +1,12 @@
-"""API-key auth with two roles, constant-time compare and failure lockout."""
+"""API-key auth with two roles, constant-time compare and failure lockout.
+
+On an open site (auth disabled) anyone is a "user"; "admin" always needs its key.
+"""
 
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import threading
 import time
 from typing import Literal
@@ -33,8 +37,8 @@ class AuthGuard:
         online is infeasible. Serving valid keys during a lockout keeps one person's
         typos from locking out everyone who shares the UI container's address.
         """
-        if self.disabled:
-            return "admin"
+        if self.disabled and not presented:
+            return "user"
         key = (presented or "").encode()
         # Compare against both keys every time so timing does not reveal which matched.
         is_admin = bool(self._admin) and hmac.compare_digest(key, self._admin)
@@ -56,12 +60,26 @@ class AuthGuard:
         raise AuthRequired("A valid API key is required.")
 
 
-def client_id(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+def visitor_id(request: Request) -> str:
+    """Who to rate-limit. The website calls us for every visitor, so it names them.
+
+    The X-Visitor header is believed only from a private or loopback peer (the
+    website on the same host or container network). Anyone else is their own address.
+    """
+    peer = request.client.host if request.client else "unknown"
+    named = request.headers.get("x-visitor")
+    if not named:
+        return peer
+    try:
+        if ipaddress.ip_address(peer).is_private:
+            return str(ipaddress.ip_address(named.strip()))
+    except ValueError:
+        pass
+    return peer
 
 
 def require_role(guard: AuthGuard, request: Request, minimum: Role) -> Role:
-    role = guard.role_for(request.headers.get("x-api-key"), client_id(request))
+    role = guard.role_for(request.headers.get("x-api-key"), visitor_id(request))
     if minimum == "admin" and role != "admin":
         raise Forbidden("This action needs the admin key.")
     return role

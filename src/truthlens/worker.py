@@ -20,7 +20,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from truthlens.cnnrnn.data import read_video
+from truthlens.cnnrnn.data import read_windows
 from truthlens.config import AppConfig, Settings, load_config
 from truthlens.domain.models import Frame, SampledVideo
 from truthlens.errors import TruthLensError
@@ -89,9 +89,10 @@ def tracenet_frames(path: Path, cfg: AppConfig) -> dict[str, Any]:
     meta = probe(path, cfg.limits.ffprobe_timeout_s)
     check_caps(meta, cfg)
     with tempfile.TemporaryDirectory() as tmp:
-        frames = read_video(path, Path(tmp) / "norm.mp4")
+        frames, starts = read_windows(path, Path(tmp) / "norm.mp4")
     return {
         "video_info": asdict(meta),
+        "starts": starts,
         "shape": list(frames.shape),
         "frames_b64": base64.b64encode(frames.tobytes()).decode(),
     }

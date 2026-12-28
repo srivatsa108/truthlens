@@ -4,12 +4,15 @@ Usage: python scripts/get_datasets.py   (about 10 GB; safe to run again)
 
 GenBuster-200K-mini and GenBuster-Bench (l8cv, MIT). DeepAction v1 (faridlab; AI clips
 CC BY 4.0, real clips under the Pexels licence), one AI clip per action and generator.
+Six shards of GenVideo-50k (sshaiton mirror, MIT): ten generators plus real clips.
 """
 
 from __future__ import annotations
 
+import json
 import shutil
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -18,6 +21,8 @@ from huggingface_hub import HfApi, hf_hub_download
 OUT = Path(__file__).resolve().parents[2] / "external"
 DEEPACTION = "faridlab/deepaction_v1"
 LABELS = {"real": "real", "fake": "ai"}
+GENVIDEO = "sshaiton/GenVideo-50k-shard"
+GENVIDEO_SHARDS = (0, 7, 23, 41, 58, 74)  # spread across the 84 shards
 
 
 def target_for(member: str) -> Path | None:
@@ -73,12 +78,56 @@ def deepaction() -> None:
         shutil.move(got, dst)
 
 
+def genvideo_target(name: str, meta: dict[str, object]) -> Path | None:
+    """Where one GenVideo clip belongs, from the label stored beside it."""
+    label = LABELS.get(str(meta.get("label")))
+    source = "".join(c for c in str(meta.get("generator", "")).lower() if c.isalnum())
+    if label is None or not source or not name.lower().endswith(".mp4"):
+        return None
+    if label == "real":
+        source = "genvideo"
+    return Path("genvideo", label, source, Path(name).name)
+
+
+def genvideo() -> None:
+    for n in GENVIDEO_SHARDS:
+        done = OUT / f".genvideo{n}.done"
+        if done.exists():
+            continue
+        path = Path(
+            hf_hub_download(
+                GENVIDEO,
+                f"dataset_shard_{n:06d}.tar",
+                repo_type="dataset",
+                local_dir=OUT / "downloads" / "GenVideo-50k-shard",
+            )
+        )
+        with tarfile.open(path) as t:
+            members = {m.name: m for m in t.getmembers() if m.isfile()}
+            for name, member in members.items():
+                side = members.get(name.rsplit(".", 1)[0] + ".json")
+                if not name.endswith(".mp4") or side is None:
+                    continue
+                meta = json.load(t.extractfile(side))  # type: ignore[arg-type]
+                target = genvideo_target(name, meta)
+                src = t.extractfile(member)
+                if target is None or src is None:
+                    continue
+                dst = OUT / target  # built from a cleaned source and a bare file name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with dst.open("wb") as out:
+                    shutil.copyfileobj(src, out)
+        path.unlink()
+        done.touch()
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     genbuster("l8cv/GenBuster-200K-mini", "GenBuster-200K-mini.zip")
     genbuster("l8cv/GenBuster-Bench", "GenBuster-Bench.zip")
     deepaction()
-    for root in ("genbuster-train", "genbuster-bench", "deepaction"):
+    genvideo()
+    for root in ("genbuster-train", "genvideo", "genbuster-bench", "deepaction"):
         print(root, sum(1 for _ in (OUT / root).rglob("*.mp4")), "videos")
     return 0
 

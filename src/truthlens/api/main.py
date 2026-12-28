@@ -12,10 +12,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from truthlens.api.routes import build_router
-from truthlens.api.security import AuthGuard
+from truthlens.api.security import AuthGuard, visitor_id
 from truthlens.bootstrap import Deps, build_deps
 from truthlens.errors import TruthLensError
 from truthlens.logging_setup import get_logger
@@ -54,7 +53,7 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         deps.settings.admin_key,
         deps.settings.auth_disabled,
     )
-    limiter = Limiter(key_func=get_remote_address, default_limits=["240/minute"])
+    limiter = Limiter(key_func=visitor_id, default_limits=["240/minute"])
     app.state.limiter = limiter
     app.state.deps = deps
 

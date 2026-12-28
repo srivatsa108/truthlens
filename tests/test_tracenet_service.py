@@ -74,14 +74,14 @@ def test_feature_model_jobs_refuse_tracenet_clearly(tmp_path: Path, cfg, job) ->
         job(deps, None)
 
 
-def test_sampling_describes_the_first_two_seconds() -> None:
+def test_sampling_describes_every_window() -> None:
     info = {"duration_s": 10.0, "fps": 30.0, "n_frames": 300}
-    s = sampling_facts(info)
-    assert s["frames_total"] == 300 and s["frames_sampled"] == 8
-    assert s["sampling_rate_hz"] == 4.0  # 8 frames in 2 s
-    assert s["every_nth_frame"] == 8  # 60 source frames / 8
-    assert s["share_of_frames"] == round(8 / 300, 4)
-    assert s["timestamps_s"][0] == 0.0 and s["timestamps_s"][-1] == 1.96
+    s = sampling_facts({**info, "window_starts": [0.0, 4.0, 8.0]})
+    assert s["frames_total"] == 300 and s["frames_sampled"] == 24
+    assert (s["windows"], s["seconds_examined"]) == (3, 6.0)
+    assert s["sampling_rate_hz"] == 4.0 and s["every_nth_frame"] == 8
+    assert s["share_of_frames"] == round(24 / 300, 4)
+    assert s["timestamps_s"][0] == 0.0 and s["timestamps_s"][-1] == 9.75
 
 
 def test_stability_check_rescores_changed_copies(tmp_path: Path, cfg) -> None:

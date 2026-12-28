@@ -14,7 +14,7 @@ import torch
 from numpy.typing import NDArray
 from torch import nn
 
-from truthlens.cnnrnn.data import FRAMES, Item, load
+from truthlens.cnnrnn.data import FRAMES, STRIDE, Item, load, window
 from truthlens.cnnrnn.model import TraceNet
 from truthlens.modeling.cv import safe_auc
 
@@ -52,40 +52,53 @@ def source_weights(items: list[Item]) -> NDArray[np.float64]:
 
 
 def _degrade(frame: NDArray[np.uint8], rng: np.random.Generator) -> NDArray[np.uint8]:
-    """Random re-compression, blur or downscale, so quality is not a usable cue."""
-    choice = rng.integers(0, 4)
-    if choice == 1:
-        ok, buf = cv2.imencode(
-            ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(35, 90))]
-        )
-        return (
-            np.asarray(cv2.imdecode(buf, cv2.IMREAD_COLOR), np.uint8) if ok else frame
-        )
-    if choice == 2:
-        return np.asarray(
-            cv2.GaussianBlur(frame, (0, 0), float(rng.uniform(0.3, 1.2))), np.uint8
-        )
-    if choice == 3:
-        h, w = frame.shape[:2]
-        s = float(rng.uniform(0.5, 0.9))
+    """Random downscale, blur, brightness change and re-compression, as re-uploads do."""
+    h, w = frame.shape[:2]
+    if rng.random() < 0.4:
+        s = float(rng.uniform(0.35, 0.9))
         small = cv2.resize(
             frame, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA
         )
-        return np.asarray(cv2.resize(small, (w, h)), np.uint8)
+        frame = np.asarray(cv2.resize(small, (w, h)), np.uint8)
+    if rng.random() < 0.25:
+        frame = np.asarray(
+            cv2.GaussianBlur(frame, (0, 0), float(rng.uniform(0.3, 1.5))), np.uint8
+        )
+    if rng.random() < 0.3:
+        gain, lift = float(rng.uniform(0.75, 1.25)), float(rng.uniform(-20, 20))
+        frame = np.asarray(cv2.convertScaleAbs(frame, alpha=gain, beta=lift), np.uint8)
+    if rng.random() < 0.5:
+        ok, buf = cv2.imencode(
+            ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(20, 92))]
+        )
+        if ok:
+            frame = np.asarray(cv2.imdecode(buf, cv2.IMREAD_COLOR), np.uint8)
     return frame
 
 
 def _crop(clip: NDArray[np.uint8], seed: int | None) -> NDArray[np.uint8]:
-    """One clip cut to CROP. With a seed: random crop, flip and quality damage."""
+    """One clip cut to FRAMES frames at CROP size.
+
+    With a seed: random speed, start, crop, flip and quality damage. The speed change
+    stops "how much it moves" from giving the class away. A single frame stays single.
+    """
     room = clip.shape[1] - CROP
+    many = len(clip) > 1
     if seed is None:
         lo = room // 2
-        return np.array(clip[:, lo : lo + CROP, lo : lo + CROP])
+        x = window(clip, STRIDE) if many else clip
+        return np.array(x[:, lo : lo + CROP, lo : lo + CROP])
     rng = np.random.default_rng(seed)
+    if many:
+        stride = int(rng.integers(1, 4))
+        spare = len(clip) - 1 - stride * (FRAMES - 1)
+        clip = window(clip, stride, int(rng.integers(0, max(spare, 0) + 1)))
     i, j = (int(v) for v in rng.integers(0, room + 1, 2))
     x = np.array(clip[:, i : i + CROP, j : j + CROP])
     if rng.random() < 0.5:
         x = x[:, :, ::-1]
+    if many and rng.random() < 0.15:  # low frame rate sources repeat frames
+        x = np.repeat(x[::2], 2, axis=0)
     state = int(rng.integers(0, 2**32))  # same damage on every frame of a clip
     return np.stack(
         [_degrade(np.ascontiguousarray(f), np.random.default_rng(state)) for f in x]
@@ -151,7 +164,10 @@ def _epoch(
     for s in range(0, len(order), size):
         idx = order[s : s + size]
         if stage == "cnn":  # one random frame per drawn video
-            clips = [load(files[i])[[int(rng.integers(FRAMES))]] for i in idx]
+            clips = []
+            for i in idx:
+                stored = load(files[i])
+                clips.append(stored[[int(rng.integers(len(stored)))]])
         else:
             clips = [load(files[i]) for i in idx]
         x = to_batch(clips, rng).to(dev)

@@ -47,6 +47,7 @@ def test_unreachable_api_gives_a_clean_message(monkeypatch: pytest.MonkeyPatch) 
     assert any("Cannot reach" in e.value for e in at.sidebar.error)
 
 
-def test_presentation_page_is_admin_only() -> None:
+def test_admin_pages_are_listed_only_for_admins() -> None:
     src = Path(APP).read_text()
-    assert "Presentation mode" in src.split("ADMIN_PAGES")[1].split("def main")[0]
+    assert '"Admin": _admin_hub' in src.split("ADMIN_PAGES = {")[1].split("}")[0]
+    assert 'ADMIN_PAGES if role == "admin"' in src

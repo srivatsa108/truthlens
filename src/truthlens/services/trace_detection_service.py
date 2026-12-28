@@ -12,7 +12,7 @@ import numpy as np
 from truthlens.cnn.confounds import frame_shortcut_warnings
 from truthlens.cnn.frames import FrameStack
 from truthlens.cnnrnn.artifact import LoadedTraceNet
-from truthlens.cnnrnn.data import FRAMES, SECONDS, SIZE
+from truthlens.cnnrnn.data import FRAMES, RATE, SECONDS, SIZE, STRIDE
 from truthlens.cnnrnn.evaluate import Platt
 from truthlens.cnnrnn.serve import TraceScore, heatmaps, score
 from truthlens.config import AppConfig
@@ -31,7 +31,7 @@ from truthlens.explain.justification import (
 from truthlens.services.detection_service import verdict_for
 
 LIMITATIONS = [
-    f"Only the first {SECONDS} seconds are examined, as {FRAMES} frames.",
+    f"At most three {SECONDS} second windows of the first 30 s are examined.",
     "Trained on short clips from a few video generators; newer ones may be missed.",
     "Heavy compression, filters or re-uploads can shift the score.",
     "It sees how a clip looks, not who made it or whether the content is true.",
@@ -39,38 +39,50 @@ LIMITATIONS = [
 
 
 def sampling_facts(info: dict[str, Any]) -> dict[str, Any]:
-    """Which source frames were looked at, for the UI. Mirrors data.read_video."""
+    """Which source frames were looked at, for the UI. Mirrors data.read_windows."""
     duration = float(info.get("duration_s") or 0.0)
     fps = float(info.get("fps") or 0.0)
     total = int(info.get("n_frames") or 0)
-    examined = min(duration, float(SECONDS))
-    resampled = max(int(round(examined * 25)), 1)  # normalise() writes 25 fps
-    picked = np.linspace(0, resampled - 1, FRAMES)
+    starts = [float(v) for v in info.get("window_starts") or [0.0]]
+    step = STRIDE / RATE
+    times = sorted(
+        {
+            round(s + i * step, 2)
+            for s in starts
+            for i in range(FRAMES)
+            if s + i * step < max(duration, step)
+        }
+    )
+    examined = min(duration, len(starts) * FRAMES * step)
     return {
         "frames_total": total,
-        "frames_sampled": FRAMES,
-        "seconds_examined": SECONDS,
-        "sampling_rate_hz": round(FRAMES / examined, 3) if examined else None,
-        "every_nth_frame": max(int(round(examined * fps / FRAMES)), 1),
-        "share_of_frames": round(FRAMES / total, 4) if total else 0.0,
-        "timestamps_s": [round(int(i) / 25, 2) for i in picked],
+        "frames_sampled": len(times),
+        "windows": len(starts),
+        "seconds_examined": round(examined, 1),
+        "sampling_rate_hz": round(1 / step, 3),
+        "every_nth_frame": max(int(round(fps * step)), 1),
+        "share_of_frames": round(min(len(times) / total, 1.0), 4) if total else 0.0,
+        "timestamps_s": times,
     }
 
 
-def _changed_copies(frames: FrameStack) -> list[tuple[str, FrameStack]]:
+def _changed_copies(windows: FrameStack) -> list[tuple[str, FrameStack]]:
     """Mildly altered copies a sound verdict should survive."""
     edge = SIZE // 20
-    crop = [cv2.resize(f[edge:-edge, edge:-edge], (SIZE, SIZE)) for f in frames]
-    blur = [cv2.GaussianBlur(f, (3, 3), 0.8) for f in frames]
-    jpeg = []
-    for f in frames:
+
+    def jpeg(f: FrameStack) -> FrameStack:
         _, buf = cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 60])
         decoded = cv2.imdecode(buf, cv2.IMREAD_COLOR)
-        jpeg.append(f if decoded is None else decoded)
+        return f if decoded is None else np.asarray(decoded, dtype=np.uint8)
+
+    changes = {
+        "crop": lambda f: cv2.resize(f[edge:-edge, edge:-edge], (SIZE, SIZE)),
+        "blur": lambda f: cv2.GaussianBlur(f, (3, 3), 0.8),
+        "recompression": jpeg,
+    }
     return [
-        ("crop", np.stack(crop)),
-        ("blur", np.stack(blur)),
-        ("recompression", np.stack(jpeg)),
+        (name, np.stack([np.stack([change(f) for f in w]) for w in windows]))
+        for name, change in changes.items()
     ]
 
 
@@ -90,11 +102,13 @@ class TraceDetectionService:
     def _decode(self, path: Path) -> tuple[FrameStack, dict[str, Any]]:
         out = self._backend.analyze(path, "tracenet_frames")
         shape = tuple(int(v) for v in out["shape"])
-        if shape != (FRAMES, SIZE, SIZE, 3):
+        if len(shape) != 5 or shape[1:] != (FRAMES, SIZE, SIZE, 3) or not shape[0]:
             raise DecodeError("The video could not be processed.")
         raw = base64.b64decode(out["frames_b64"])
         frames = np.frombuffer(raw, dtype=np.uint8).reshape(shape)
-        return frames, dict(out.get("video_info") or {})
+        info = dict(out.get("video_info") or {})
+        info["window_starts"] = [float(v) for v in out["starts"]]
+        return frames, info
 
     def score_video(self, path: Path) -> float:
         """Calibrated p_fake. Used by the batch job."""
@@ -153,9 +167,14 @@ class TraceDetectionService:
                 f"the {line:.0%} line."
             )
         most = int(np.argmax(s.attention))
+        parts = ", ".join(f"{p:.0%}" for p in s.window_probs)
         return [
             first,
-            f"Frame {most + 1} counted most ({s.attention[most]:.0%} of the attention).",
+            f"{len(s.window_probs)} parts of the video were scored: {parts}."
+            if len(s.window_probs) > 1
+            else "The video is short, so one 2 second window was scored.",
+            f"In the first window, frame {most + 1} counted most "
+            f"({s.attention[most]:.0%} of the attention).",
             f"Other crops and the mirror image score {s.band[0]:.0%} to {s.band[1]:.0%}.",
             *warnings[:2],
         ]
@@ -163,23 +182,26 @@ class TraceDetectionService:
     def _report(
         self,
         s: TraceScore,
-        frames: FrameStack,
+        windows: FrameStack,
         info: dict[str, Any],
         stability: StabilityResult | None,
     ) -> JustificationReport:
         m = self._m.manifest
         auc = m["metrics"]["nested_auc"]
         verdict = verdict_for(s.p_fake, *self._thr)
+        frames = windows[0]
         shown = sorted(int(i) for i in np.argsort(-s.attention)[:4])
         cams = heatmaps(self._m.model, frames, shown, toward_ai=s.p_fake >= 0.5)
         warnings = frame_shortcut_warnings(frames)
+        if s.window_probs.max() - s.window_probs.min() > 0.5:
+            warnings.append("Parts of the video score very differently.")
         if s.band[1] - s.band[0] > 0.4:
             warnings.append("Different crops disagree strongly; treat with caution.")
         checks = [
             (
                 "Frames decoded",
                 True,
-                f"{len(frames)} frames from the first {SECONDS} s",
+                f"{len(windows)} window(s) of {FRAMES} frames",
             ),
             (
                 "Model file verified (SHA-256)",
