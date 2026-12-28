@@ -177,7 +177,7 @@ class Settings(BaseSettings):
     auth_disabled: bool = Field(
         True, validation_alias=AliasChoices("TRUTHLENS_AUTH_DISABLED")
     )
-    cors_origins: list[str] = ["http://127.0.0.1:8501", "http://localhost:8501"]
+    cors_origins: list[str] = []
 
     @field_validator("user_key", "admin_key")
     @classmethod

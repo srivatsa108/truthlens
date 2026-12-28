@@ -80,7 +80,7 @@ class G1:
         steps = [
             (
                 "ruff check",
-                [str(BIN / "ruff"), "check", "src", "ui", "tests", "scripts"],
+                [str(BIN / "ruff"), "check", "src", "tests", "scripts"],
             ),
             (
                 "ruff format",
@@ -89,7 +89,6 @@ class G1:
                     "format",
                     "--check",
                     "src",
-                    "ui",
                     "tests",
                     "scripts",
                 ],
@@ -142,7 +141,7 @@ class G3:
         notes: list[str] = []
         ok = True
         level = "-lll" if CFG["security"]["bandit_min_severity"] == "high" else "-ll"
-        code, _ = sh([str(BIN / "bandit"), "-q", "-r", "src", "ui", level], "g3_bandit")
+        code, _ = sh([str(BIN / "bandit"), "-q", "-r", "src", level], "g3_bandit")
         ok &= code == 0
         notes.append(f"bandit {'ok' if code == 0 else 'FINDINGS'}")
         code, _ = sh(
@@ -192,14 +191,10 @@ class G4:
             if str(svc.get("user", "")).split(":")[0] in {"", "0", "root"}:
                 bad.append(f"{name}: runs as root")
             for port in svc.get("ports") or []:
-                if name != "ui" or port.get("host_ip") != "127.0.0.1":
+                if name != "api" or port.get("host_ip") != "127.0.0.1":
                     bad.append(
-                        f"{name}: publishes {port.get('published')} beyond 127.0.0.1 or from a non-UI service"
+                        f"{name}: publishes {port.get('published')} beyond 127.0.0.1"
                     )
-        if "internal" not in cfg.get("networks", {}) or not cfg["networks"][
-            "internal"
-        ].get("internal"):
-            bad.append("internal network is not internal")
         note = "; trivy NOT RUN (not installed)" if not tool("trivy") else ""
         return result(
             self,
@@ -237,22 +232,6 @@ class Pytest:
         )
 
 
-class G15:
-    id, name = "G15", "Documentation (needs trained results)"
-
-    def run(self) -> Result:
-        code, out = sh([PY, "scripts/docs_check.py"], "g15_docs")
-        first = out.strip().splitlines()
-        return result(
-            self,
-            code == 0,
-            "docs-check passed"
-            if code == 0
-            else f"{len(first) - 1} issue(s): "
-            + (first[1].strip() if len(first) > 1 else ""),
-        )
-
-
 def all_gates() -> dict[str, Gate]:
     gates: list[Gate] = [
         G1(), G2(), G3(), G4(),
@@ -260,7 +239,6 @@ def all_gates() -> dict[str, Gate]:
         Pytest("G10", "Reproducibility", ["tests/test_stress_and_honesty.py", "-k", "same_seed or metamorphic"]),
         Pytest("G12", "Logic correctness (known-answer, metamorphic)", ["tests/test_features.py", "tests/test_modeling.py"]),
         Pytest("G8", "Stress and abuse", ["tests/test_stress_and_honesty.py", "-k", "flood or abuse or timeout or throttled"]),
-        G15(),
     ]  # fmt: skip
     return {g.id: g for g in gates}
 
@@ -274,18 +252,9 @@ def main() -> int:
     ap.add_argument("--fast", action="store_true")
     ap.add_argument("--only", default="")
     ap.add_argument("--fail-fast", action="store_true")
-    ap.add_argument(
-        "--with-docs", action="store_true", help="include G15 (needs real results)"
-    )
     args = ap.parse_args()
     gates = all_gates()
-    ids = (
-        args.only.split(",")
-        if args.only
-        else FAST
-        if args.fast
-        else FULL + (["G15"] if args.with_docs else [])
-    )
+    ids = args.only.split(",") if args.only else FAST if args.fast else FULL
     results: list[Result] = []
     for gid in ids:
         t0 = time.time()

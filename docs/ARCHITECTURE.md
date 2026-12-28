@@ -7,15 +7,12 @@ network is used anywhere.
 ## 1. The running system
 
 ```
-Browser
-  |
+Browser  (web/index.html, app.js, app.css: no framework, no build step)
+  |  HTTPS, same origin
   v
-Streamlit UI (ui/app.py, ui/views/)          holds no model, reads no files
-  |  HTTP, only through ui/api_client.py
-  v
-FastAPI (api/main.py, api/routes.py)         limits, checks, routing
+FastAPI (api/main.py, api/routes.py)         serves the pages; limits, checks, routing
   |
-  +-- upload: validate -> temp file -> Deps.service() -> report -> delete file
+  +-- upload or link: validate -> temp file -> Deps.service() -> report -> delete file
   |                                        |
   |                                        v
   |                         worker.py in a separate process (ingest/backend.py)
@@ -30,22 +27,24 @@ FastAPI (api/main.py, api/routes.py)         limits, checks, routing
 `bootstrap.py` is the only place these parts are wired together.
 
 ### One upload, step by step
-1. `ui/views/detect.py` sends the file to `POST /v1/analyze`.
+1. `web/app.js` sends the file to `POST /v1/analyze`.
 2. `api/routes.py` checks size, name and file signature, then writes a temporary file.
 3. `bootstrap.Deps.service()` loads the current model, checking its SHA-256.
-4. The worker re-encodes the clip exactly as in training and returns 8 frames.
-5. `cnnrnn/serve.py` scores the centre crop, four corners and the mirror image, and draws
-   the heatmaps.
+4. The worker re-encodes up to three 2 second windows of the first 30 s and returns 8 frames each.
+5. `cnnrnn/serve.py` averages the windows, scores other crops and the mirror image for the range,
+   and draws the heatmaps.
 6. Real below 0.35, AI above 0.65, otherwise Uncertain.
 7. The report goes back to the screen and the temporary file is deleted.
 
-A pasted link goes to `POST /v1/analyze-url`: `ingest/fetch_url.py` downloads the file
-(public addresses only, size and time capped), then steps 3 to 7 are the same.
+A pasted link goes to `POST /v1/analyze-url`. A direct file is fetched by `ingest/fetch_url.py`
+(public addresses only, size and time capped); a page on a listed video or social site is fetched by
+`ingest/social.py` (yt-dlp in a child process). Then steps 3 to 7 are the same.
+`ingest/provenance.py` reads Content Credentials and file tags and reports them beside the verdict.
 
 ## 2. TraceNet (`src/truthlens/cnnrnn/model.py`)
 
 ```
-8 frames, 128x128
+8 frames, 160x160
    |-- picture ------------------> CNN encoder (4 blocks) --> 192 numbers --|
    |-- noise residual -----------> CNN encoder (4 blocks) --> 128 numbers --|
                                                                             v
@@ -62,8 +61,8 @@ together here is this project's own design. It is not claimed as a research resu
 ## 3. Training
 
 ```
-scripts/get_datasets.py    GenBuster-200K-mini, GenBuster-Bench, DeepAction -> ../external/
-cnnrnn/data.py             re-encode: first 2 s, 320x320, 25 fps -> 8 frames, cached
+scripts/get_datasets.py    GenBuster-200K-mini, GenVideo, GenBuster-Bench, DeepAction -> ../external/
+cnnrnn/data.py             re-encode: 320x320, 8 fps -> 8 frames from 2 s, cached
                            hold back 10% of every source for validation
 cnnrnn/train.py  stage 1   encoders learn from single frames
                  stage 2   GRU and attention learn, encoders held still
@@ -87,18 +86,18 @@ scripts/train_cnn_rnn.py   saves reports/tracenet.json and registers the model i
 | A second branch on the noise residual | Gives the model the fine detail directly | A little more to train |
 | GRU on features and their change | Generated video often differs in how it moves and flickers | More to train than a frame-only model |
 | Attention over frames | Some moments are more telling than others | One more thing that can overfit |
-| Only the first 2 seconds, 8 frames | Every clip is at least that long, so length cannot give the answer away | Anything later is never seen |
+| Short windows of 8 frames at about 4 per second | Every clip has at least that much, so length cannot give the answer away | Most of a long video is never seen |
 | Re-encode training and uploads the same way | Format cannot be a shortcut, and the app sees what the model learned | Some fine detail is lost; ffmpeg runs for every upload |
-| Random blur and re-compression in training | Real uploads have been re-encoded | A harder task |
+| Random blur, re-compression and speed changes in training | Real uploads have been re-encoded, and generators differ in frame rate and motion | A harder task |
 | Test on unseen generators and another collection | Scores on familiar data flatter a detector | The honest numbers are lower |
 | Three training stages | A GRU over an untrained CNN has nothing to read | Three settings instead of one |
-| No login | The app is meant to be public | Every visitor can use every page, including training and model changes. `TRUTHLENS_AUTH_DISABLED=false` restores keys |
-| Decode in a separate process | A broken or hostile video cannot take down the API | Some start-up time per video |
-| UI talks only to the API | One place for checks and limits | Data passes as JSON over HTTP |
+| No login to check a video; a key for Admin | The site is public, but replacing the model is not for visitors | The admin must keep a key |
+| Decode in a separate process | A broken or hostile video cannot take down the server | Some start-up time per video |
+| Plain pages served by FastAPI, not Streamlit | One program to run and protect, real visitor addresses for rate limits, full control of light and dark | The pages are code we maintain ourselves |
+| The server may reach the internet | Needed to fetch links | A hostile link is a risk, limited by the address checks and the site list |
 
 ## 5. Before putting it on the public internet
-- Publish only the UI, behind HTTPS. `docker-compose.yml` currently binds to 127.0.0.1.
-- All visitors reach the API from the UI's one address, so they share its rate limit
-  (30 analyses a minute).
-- With no login, anyone can replace the model. Freeze it, or turn keys back on.
-- The Docker image has not been rebuilt since PyTorch was added to it.
+- Use the `https` profile and publish nothing else.
+- Set `TRUTHLENS_ADMIN_KEY`, and freeze the model.
+- Feedback and consented videos collect in `work/feedback/`; tell visitors what you keep and for how long.
+- At most two analyses run at once. More traffic needs more servers or a queue.

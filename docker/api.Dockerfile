@@ -1,12 +1,13 @@
 # syntax=docker/dockerfile:1
-# API image: FastAPI plus ffmpeg. Base tag is pinned to a digest by `make pin-digests`.
+# The whole site: FastAPI serving the pages and the API, plus ffmpeg. Base tag is pinned to a digest by `make pin-digests`.
 FROM python:3.12-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY requirements.txt .
-RUN python -m venv /opt/venv && /opt/venv/bin/pip install --require-hashes -r requirements.txt
-# CPU build of PyTorch for TraceNet; same version as development.
-RUN /opt/venv/bin/pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+# PyTorch is left out here and installed as the CPU build below (no GPU libraries).
+RUN awk '/^torch==/{skip=1;next} skip && /^[[:space:]]/{next} {skip=0; print}' requirements.txt > locked.txt \
+ && python -m venv /opt/venv && /opt/venv/bin/pip install --require-hashes -r locked.txt
+RUN /opt/venv/bin/pip install --timeout 300 --retries 10 torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 COPY pyproject.toml ./
 COPY src ./src
 RUN /opt/venv/bin/pip install --no-deps .
@@ -19,6 +20,7 @@ RUN apt-get update \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=builder /opt/venv /opt/venv
 COPY config /app/config
+COPY reports/tracenet.json /app/reports/tracenet.json
 WORKDIR /app
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \

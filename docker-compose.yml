@@ -1,4 +1,5 @@
-# Default profile: two services. Only the UI port is published, on 127.0.0.1.
+# One service, published on 127.0.0.1 only. `--profile https` adds Caddy in front,
+# which gets a certificate for SITE_ADDRESS and serves the site to the internet.
 # Paths with spaces: keep every value quoted. Set them in .env (see .env.example).
 name: truthlens
 
@@ -17,7 +18,9 @@ services:
       TRUTHLENS_ADMIN_KEY: "${TRUTHLENS_ADMIN_KEY:-}"
       TRUTHLENS_AUTH_DISABLED: "${TRUTHLENS_AUTH_DISABLED:-true}"
       TRUTHLENS_MODEL_FROZEN: "${TRUTHLENS_MODEL_FROZEN:-false}"
-      TRUTHLENS_CORS_ORIGINS: '["http://127.0.0.1:8501","http://localhost:8501"]'
+      TRUTHLENS_SITE_LINKS: "${TRUTHLENS_SITE_LINKS:-true}"
+      # Only this proxy may say who the visitor is (used for rate limits).
+      FORWARDED_ALLOW_IPS: "172.30.57.2"
     volumes:
       - type: bind
         source: "${DATA_ROOT:-./data}"
@@ -45,38 +48,46 @@ services:
         target: /app/docs
     tmpfs:
       - /tmp:size=1g,mode=1777
-    networks: [internal]
+    ports:
+      - "127.0.0.1:8000:8000"
+    # Outgoing access is needed to fetch videos from links.
+    networks: [edge]
     mem_limit: 6g
     cpus: 4
     pids_limit: 512
     restart: unless-stopped
 
-  ui:
-    build:
-      context: .
-      dockerfile: docker/ui.Dockerfile
-    image: truthlens-ui:local
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    command: ["caddy", "reverse-proxy", "--from", "${SITE_ADDRESS:-localhost}", "--to", "api:8000"]
     read_only: true
-    user: "10001:10001"
     cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
-    environment:
-      # The UI holds no keys. It only needs to know where the API is.
-      TRUTHLENS_API_URL: "http://api:8000"
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8501:8501"
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
     tmpfs:
-      - /tmp:size=256m,mode=1777
-    networks: [internal, edge]
-    mem_limit: 1g
-    cpus: 1
-    pids_limit: 256
+      - /tmp:size=64m,mode=1777
+    networks:
+      edge:
+        ipv4_address: 172.30.57.2
+    mem_limit: 256m
     restart: unless-stopped
 
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+
 networks:
-  internal:
-    internal: true   # the API has no route to the internet
-  edge: {}           # lets the host reach the published UI port
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.57.0/24

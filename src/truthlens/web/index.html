@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TruthLens: is this video real or made by AI?</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#check">TruthLens</a>
+  <nav aria-label="Pages">
+    <a href="#check">Check a video</a>
+    <a href="#accuracy">Accuracy</a>
+    <a href="#admin">Admin</a>
+  </nav>
+  <span id="link-status" class="status" data-state="wait" role="status">Connecting</span>
+  <button id="voice" type="button" class="quiet" aria-pressed="false" hidden>Voice off</button>
+  <label class="theme">Theme
+    <select id="theme">
+      <option value="auto">Match device</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
+</header>
+
+<form id="keygate" class="keygate" hidden>
+  <label for="userkey">This site needs an access key</label>
+  <input id="userkey" type="password" autocomplete="off">
+  <button>Sign in</button>
+  <p class="error" id="keyerror" role="alert"></p>
+</form>
+
+<main>
+  <section id="page-check">
+    <h1>Is this video real, or made by AI?</h1>
+    <div class="split">
+      <form id="ask" class="hud">
+        <fieldset class="source">
+          <legend>Where is the video?</legend>
+          <label><input type="radio" name="source" value="file" checked> On this device</label>
+          <label><input type="radio" name="source" value="link"> At a link</label>
+        </fieldset>
+        <div id="from-file">
+          <label class="drop" id="drop">
+            <span>Drop up to 5 videos here, or choose files</span>
+            <small>mp4, mov or webm</small>
+            <input id="files" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" multiple>
+          </label>
+          <ul id="chosen" class="chosen"></ul>
+          <video id="preview" controls muted hidden></video>
+        </div>
+        <div id="from-link" hidden>
+          <label for="link">Link to a video</label>
+          <input id="link" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…">
+          <small>A video file, or a page on YouTube, Vimeo, TikTok, Instagram, X, Facebook or Reddit. Only the first 30 seconds are used.</small>
+        </div>
+        <label class="tick"><input id="stability" type="checkbox"> Also test altered copies to see if the answer holds (slower)</label>
+        <button id="go" disabled>Analyse</button>
+        <small>Videos are deleted after analysis.</small>
+      </form>
+      <div class="stage hud">
+        <div class="lens" id="lens" data-state="idle">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="ticks" cx="100" cy="100" r="94" pathLength="120"/>
+            <circle class="orbit" cx="100" cy="100" r="83" pathLength="100"/>
+            <circle class="track" cx="100" cy="100" r="68" pathLength="100"/>
+            <circle class="fill" id="arc" cx="100" cy="100" r="68" pathLength="100" transform="rotate(-90 100 100)"/>
+            <circle class="core" cx="100" cy="100" r="52" pathLength="100"/>
+          </svg>
+          <div class="readout"><strong id="big">Ready</strong><span id="small">no video yet</span></div>
+        </div>
+        <p id="say" class="say" role="status">Give me a video and I will tell you whether it looks filmed or generated.</p>
+        <div class="row centre" id="actions"></div>
+        <div id="out">
+          <p class="muted">I look at up to three short stretches: the picture, the grain left when the picture is removed, and how both change over time. My answer is an estimate, not proof. See <a href="#accuracy">how often I am wrong</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="page-accuracy" hidden>
+    <h1>How often is it right?</h1>
+    <div id="accuracy"></div>
+  </section>
+
+  <section id="page-admin" hidden>
+    <h1>Admin</h1>
+    <form id="adminsign">
+      <label for="adminkey">Admin key</label>
+      <input id="adminkey" type="password" autocomplete="off">
+      <button>Sign in</button>
+      <p class="error" id="adminerror" role="alert"></p>
+    </form>
+    <div id="admin"></div>
+  </section>
+</main>
+<footer><p id="model"></p><p>An estimate, not proof. Do not accuse anyone on the strength of this score alone.</p></footer>
+</body>
+</html>

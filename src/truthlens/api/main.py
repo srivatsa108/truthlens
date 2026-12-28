@@ -5,11 +5,13 @@ from __future__ import annotations
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 
@@ -20,6 +22,14 @@ from truthlens.errors import TruthLensError
 from truthlens.logging_setup import get_logger
 
 log = get_logger("truthlens.api")
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+# The pages may load only our own files; blob: and data: are the chosen video
+# preview and the frame pictures that arrive inside an answer.
+PAGE_POLICY = (
+    "default-src 'self'; img-src 'self' data: blob:; media-src blob:; "
+    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -61,7 +71,7 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=deps.settings.cors_origins,
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["X-API-Key", "Content-Type"],
+        allow_headers=["X-API-Key", "Content-Type"],  # none allowed by default
     )
 
     @app.middleware("http")
@@ -73,6 +83,8 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         response = await call_next(request)
         for k, v in SECURITY_HEADERS.items():
             response.headers[k] = v
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Content-Security-Policy"] = PAGE_POLICY
         response.headers["X-Request-ID"] = request.state.request_id
         if "server" in response.headers:
             del response.headers["server"]
@@ -114,6 +126,12 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         return _error(500, "internal_error", "Something went wrong.", request)
 
     app.include_router(build_router(deps, guard, limiter))
+
+    @app.get("/", include_in_schema=False)
+    def page() -> FileResponse:
+        return FileResponse(WEB / "index.html")
+
+    app.mount("/static", StaticFiles(directory=WEB), name="static")
     return app
 
 

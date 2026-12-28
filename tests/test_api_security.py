@@ -223,17 +223,6 @@ def test_no_shell_true_anywhere() -> None:
         assert "pickle.load" not in text and "os.system" not in text, f
 
 
-def test_ui_never_reads_a_key_from_the_environment() -> None:
-    ui = Path(__file__).resolve().parents[1] / "ui"
-    for f in ui.rglob("*.py"):
-        t = f.read_text()
-        for line in t.splitlines():
-            if "environ" in line or "getenv" in line:
-                assert not any(
-                    w in line.upper() for w in ("KEY", "SECRET", "TOKEN", "PASSWORD")
-                ), line
-
-
 def test_settings_accept_plain_and_prefixed_path_names(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

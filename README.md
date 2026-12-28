@@ -2,7 +2,7 @@
 
 TruthLens estimates `p_fake` (0 = real, 1 = AI-generated) for a short video, gives a verdict
 (Real / Uncertain / AI generated) and explains the evidence. It is an estimate, not proof.
-Everything runs offline on your machine; no video, frame or feature leaves it.
+The model runs on your own machine or server; no video, frame or feature is sent to anyone else.
 
 How it works and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -34,38 +34,41 @@ Hugging Face or Kaggle datasets.
 
 ## Run
 
-Containers (UI on 127.0.0.1 only):
+```bash
+set -a; source .env; set +a
+make api                     # the whole site: http://127.0.0.1:8000
+```
+
+Or in a container, published on 127.0.0.1 only:
 
 ```bash
-make build && make up        # open http://127.0.0.1:8501
+make build && make up        # http://127.0.0.1:8000
 make down
 ```
 
-Or local processes, in two terminals:
+To put it on the internet, point a domain name at the server, set `SITE_ADDRESS` to it and a long
+`TRUTHLENS_ADMIN_KEY` in `.env`, then run `docker compose --profile https up -d`. Caddy gets the
+certificate and passes each visitor's address on, so rate limits are per visitor.
 
-```bash
-set -a; source .env; set +a
-make api                     # terminal 1, port 8000
-make ui                      # terminal 2, open http://127.0.0.1:8501
-```
+The trained model lives in `models/`, which git ignores and the image does not contain. Copy that
+folder to the server alongside the code (compose mounts it), and keep a backup: it is the one thing
+that cannot be rebuilt quickly.
 
-If port 8000 is already used by something else, `make api` will fail to bind; stop that process first.
-There is no command-line interface: every function is a page in the UI.
-
-The API reads `.env` once, when it starts, from the folder it is started in (run it from the
-repository root). After you edit `.env`, restart the API. A key set as an environment variable
-overrides the one in `.env`, so do not pass keys on the command line.
+The server reads `.env` once, when it starts, from the folder it is started in.
 
 ## Using it
 
-There is no login by default: every page is open to anyone who can reach the app. To require
-keys, set `TRUTHLENS_AUTH_DISABLED=false` and `TRUTHLENS_USER_KEY` / `TRUTHLENS_ADMIN_KEY`
-(32 characters or more) in `.env`.
+No login is needed to check a video. The Admin page (batch scoring, model versions, freeze) always
+needs `TRUTHLENS_ADMIN_KEY` (32 characters or more); without one set, it stays closed. To require a
+key for everything, set `TRUTHLENS_AUTH_DISABLED=false` and `TRUTHLENS_USER_KEY`.
 
-**Detect:** upload a video, or paste a direct link to a video file, and read the report.
-Links to web pages (YouTube, social media) do not work; only public addresses are fetched.
-**Results:** confusion matrices and the other measurements for each test set, each explained on
-the page. Light or dark follows your system; change it with the buttons in the menu (top right).
+**Check a video:** up to five files, or a link to a video file or to a YouTube, Vimeo, TikTok,
+Instagram, X, Facebook or Reddit page. You get a verdict, the frames that mattered, a downloadable
+report, what the file says about itself (Content Credentials), and a place to say whether the answer
+was right. **Accuracy:** confusion matrices and other measurements for each test set.
+
+Downloading from video and social sites may break their terms of service. Set
+`TRUTHLENS_SITE_LINKS=false` to accept only direct file links.
 
 ## Results
 
@@ -92,7 +95,7 @@ videos of the "new videos" row. Confusion matrices are on the Results page and i
 
 TraceNet is our own network, trained from random weights; see
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Built with Python, PyTorch, OpenCV, ffmpeg,
-scikit-learn, FastAPI and Streamlit. AI coding assistants (Claude Code, Antigravity) were
+scikit-learn and FastAPI; the pages are plain HTML, CSS and JavaScript. AI coding assistants (Claude Code, Antigravity) were
 used to write and review code and documents.
 
 | Data | Use | Licence as published |
@@ -106,7 +109,7 @@ not documented. Check this before any commercial use.
 
 ## Limitations
 
-* Only the first 2 seconds of a video are examined.
+* At most three 2 second windows of the first 30 seconds are examined.
 * Training covers a few generators; accuracy on others is far lower (see Results).
 * A verdict is an estimate, not proof.
 
@@ -115,12 +118,9 @@ not documented. Check this before any commercial use.
 | What you see | Cause and fix |
 |---|---|
 | "A valid API key is required." | The key does not match what the running API loaded. Copy it again from `.env`, then restart the API (it reads `.env` only at start-up, and an exported `TRUTHLENS_USER_KEY` overrides the file). |
-| "Cannot reach the TruthLens service." | The API is not running. Start it with `make api`. |
+| "Could not reach the server." | The server is not running. Start it with `make api`. |
 | "No trained model is available yet." | Nothing has been trained. See "Train the model". |
-| `ImportError` or other errors after editing code | The UI keeps old modules in memory. Stop it and run `make ui` again. |
-| Browser offers a "strong password" | The key field is a password box. Dismiss it and choose Never when asked to save. |
-
-Run the API from the repository root, and give the keys at least 32 characters.
+| Changes to code do not show | Stop the server and run `make api` again. |
 
 ## Development
 
@@ -130,7 +130,6 @@ make verify                  # every verification gate, see docs/VERIFICATION.md
 ```
 
 Work happens on `main`; milestones are tags (`after-0b`, `after-p0-core`, `after-p1-p2`,
-`after-verify-harness`). Design and process docs are in `docs/`; extending the feature set is
-described in `docs/EXTENDING.md`.
+`after-verify-harness`). Design and process docs are in `docs/`.
 
 Never commit videos or `.env` (both are in `.gitignore`).

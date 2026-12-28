@@ -3,7 +3,7 @@ PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 BIN     := $(dir $(PY))
 
 .PHONY: help install lint format type test cov audit security build up down pin-digests \
-        api ui docs-check verify verify-fast verify-stress verify-accuracy
+        api verify verify-fast verify-stress verify-accuracy
 
 help:
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/' || true
@@ -14,10 +14,10 @@ install:  ## create .venv and install pinned dependencies (Python 3.12)
 	  && .venv/bin/pip install --no-deps -e .
 
 lint:  ## ruff lint and format check
-	$(BIN)ruff check src ui tests scripts && $(BIN)ruff format --check src ui tests scripts
+	$(BIN)ruff check src tests scripts && $(BIN)ruff format --check src tests scripts
 
 format:  ## auto-format
-	$(BIN)ruff format src ui tests scripts && $(BIN)ruff check --fix src ui tests scripts
+	$(BIN)ruff format src tests scripts && $(BIN)ruff check --fix src tests scripts
 
 type:  ## mypy --strict on the core package
 	$(BIN)mypy src/truthlens
@@ -33,15 +33,15 @@ audit:  ## dependency vulnerability scan
 
 security: audit  ## secrets, SAST, dependencies, images, SBOM (tools that are missing are reported, not skipped silently)
 	-@command -v gitleaks >/dev/null && gitleaks detect --no-banner || echo "NOT RUN: gitleaks is not installed"
-	$(BIN)bandit -q -r src ui -ll
+	$(BIN)bandit -q -r src -ll
 	-@command -v semgrep >/dev/null && semgrep --config auto --error src || echo "NOT RUN: semgrep is not installed"
-	-@command -v trivy >/dev/null && trivy config . && trivy image truthlens-api:local && trivy image truthlens-ui:local || echo "NOT RUN: trivy is not installed"
+	-@command -v trivy >/dev/null && trivy config . && trivy image truthlens-api:local || echo "NOT RUN: trivy is not installed"
 	-@mkdir -p reports && $(BIN)cyclonedx-py requirements requirements.txt -o reports/sbom.json --of JSON >/dev/null 2>&1 && echo "SBOM written to reports/sbom.json" || echo "NOT RUN: cyclonedx-py"
 
-build:  ## build both images
+build:  ## build the image
 	docker compose build
 
-up:  ## start the stack (UI on http://127.0.0.1:8501)
+up:  ## start the site on http://127.0.0.1:8000
 	docker compose up -d --wait
 
 down:
@@ -50,17 +50,11 @@ down:
 pin-digests:  ## print the digest of the base image so it can be pinned in the Dockerfiles
 	docker buildx imagetools inspect python:3.12-slim | grep -m1 Digest
 
-api:  ## run the API locally (no login unless TRUTHLENS_AUTH_DISABLED=false)
+api:  ## run the site at http://127.0.0.1:8000 (no login unless TRUTHLENS_AUTH_DISABLED=false)
 	$(BIN)uvicorn --factory truthlens.api.main:app_factory --host 127.0.0.1 --port 8000 --no-server-header
 
-ui:  ## run the UI locally
-	PYTHONPATH=. $(BIN)streamlit run ui/app.py --server.address=127.0.0.1 --server.port=8501
-
-docs-check:  ## every number in the docs comes from a generated section; no placeholders left
-	$(PY) scripts/docs_check.py
-
-verify:  ## every gate (G1-G5, G8, G10-G12); add WITH_DOCS=1 once real results exist
-	$(PY) scripts/verify.py $(if $(WITH_DOCS),--with-docs,)
+verify:  ## every gate (G1-G5, G8, G10-G12); see docs/VERIFICATION.md
+	$(PY) scripts/verify.py
 
 verify-fast:  ## G1, G2, G3, G5
 	$(PY) scripts/verify.py --fast

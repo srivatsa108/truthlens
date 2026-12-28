@@ -225,9 +225,7 @@ class TraceDetectionService:
             ),
             evidence_for=[],
             counter_evidence=[],
-            counterfactual=(
-                "The score after each frame is shown in the timeline below."
-            ),
+            counterfactual=("The score after each frame is shown in the frame chart."),
             reliability=Reliability(
                 novelty_score=0.0,
                 outside_training=False,

@@ -6,7 +6,6 @@ On an open site (auth disabled) anyone is a "user"; "admin" always needs its key
 from __future__ import annotations
 
 import hmac
-import ipaddress
 import threading
 import time
 from typing import Literal
@@ -35,7 +34,7 @@ class AuthGuard:
 
         Keys are long random strings (length enforced at start-up), so guessing one
         online is infeasible. Serving valid keys during a lockout keeps one person's
-        typos from locking out everyone who shares the UI container's address.
+        typos from locking out everyone who shares one network address.
         """
         if self.disabled and not presented:
             return "user"
@@ -61,21 +60,12 @@ class AuthGuard:
 
 
 def visitor_id(request: Request) -> str:
-    """Who to rate-limit. The website calls us for every visitor, so it names them.
+    """Who to rate-limit: the address of the connection.
 
-    The X-Visitor header is believed only from a private or loopback peer (the
-    website on the same host or container network). Anyone else is their own address.
+    Behind the HTTPS proxy, uvicorn replaces this with the visitor's address, and
+    only for the proxy named in FORWARDED_ALLOW_IPS. No header is read here.
     """
-    peer = request.client.host if request.client else "unknown"
-    named = request.headers.get("x-visitor")
-    if not named:
-        return peer
-    try:
-        if ipaddress.ip_address(peer).is_private:
-            return str(ipaddress.ip_address(named.strip()))
-    except ValueError:
-        pass
-    return peer
+    return request.client.host if request.client else "unknown"
 
 
 def require_role(guard: AuthGuard, request: Request, minimum: Role) -> Role:

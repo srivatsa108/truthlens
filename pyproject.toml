@@ -11,17 +11,20 @@ requires-python = ">=3.12"
 dependencies = [
   "numpy", "pandas", "scikit-learn", "opencv-python-headless", "scipy", "shap",
   "joblib", "skops", "fastapi", "uvicorn", "pydantic", "pydantic-settings",
-  "python-multipart", "slowapi", "streamlit", "requests", "matplotlib",
-  "imagehash", "pillow", "torch",
+  "python-multipart", "slowapi", "requests", "matplotlib",
+  "imagehash", "pillow", "torch", "yt-dlp", "c2pa-python",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+truthlens = ["web/*"]
+
 [tool.ruff]
 line-length = 88
 target-version = "py312"
-src = ["src", "tests", "ui"]
+src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]

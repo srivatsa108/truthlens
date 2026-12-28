@@ -84,7 +84,12 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
 
     @r.get("/v1/me")
     def me(request: Request) -> dict[str, Any]:
-        return {"role": need(request, "user"), "frozen": deps.frozen()}
+        return {
+            "role": need(request, "user"),
+            "frozen": deps.frozen(),
+            # Lets the page turn down an oversized file before sending it.
+            "max_upload_mb": cfg.limits.max_upload_mb,
+        }
 
     # ---- detect -------------------------------------------------------
     def save_upload(request: Request, file: UploadFile) -> Path:
@@ -247,6 +252,16 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
             for p in sorted(fig_dir.glob("*.png"))[:12]:
                 figs[p.name] = base64.b64encode(p.read_bytes()).decode()
         return {"markdown": text, "figures": figs}
+
+    @r.get("/v1/accuracy")
+    def accuracy(request: Request) -> dict[str, Any]:
+        """Scores of the trained network on the sets held out from training."""
+        need(request, "user")
+        path = deps.docs_dir.parent / "reports" / "tracenet.json"
+        if not path.exists():
+            raise NotFound("No accuracy report yet.")
+        report: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        return report
 
     @r.get("/v1/model-summary")
     def model_summary(request: Request) -> dict[str, Any]:
