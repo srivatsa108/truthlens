@@ -32,6 +32,9 @@ unfamiliar ones:
 
 On a different collection (DeepAction) it ranks worse than guessing (AUC 0.43).
 
+The live model is v0001. A larger run on 33,701 videos was stopped before it finished and is not
+in use.
+
 ## Known limits
 * Misses most AI video from generators it has not seen.
 * Barely uses motion: one still frame scores almost as well as a clip.

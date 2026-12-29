@@ -1,10 +1,25 @@
 # TruthLens: Real or AI? Detecting synthetic videos
 
-TruthLens estimates `p_fake` (0 = real, 1 = AI-generated) for a short video, gives a verdict
-(Real / Uncertain / AI generated) and explains the evidence. It is an estimate, not proof.
-The model runs on your own machine or server; no video, frame or feature is sent to anyone else.
+TruthLens estimates `p_fake` (0 = real, 1 = AI-generated) for a video or image, gives a verdict
+(likely real / uncertain / likely AI) and explains the evidence. It is an estimate, not proof.
+The model is our own, trained from random weights, and runs on your own machine or server; no
+video, image or frame is sent to anyone else.
 
-How it works and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+How it works and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Licence:
+[Apache-2.0](LICENSE). What the model can and cannot do: [MODEL_CARD.md](MODEL_CARD.md).
+
+## Help wanted
+
+**The open problem:** the model misses most AI video from generators it has not seen. On 1,036
+such videos it called 63% real. If you want to help with that:
+
+1. Open an issue with a public link to a video it gets wrong, the true answer and how you know it.
+2. Point us to real phone footage or new generators that may be shared, for testing.
+3. Try a training idea. [docs/PLAN.md](docs/PLAN.md) lists what has been tried and the rule for
+   keeping a change.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before you start. The trained weights are not in this
+repository, so train a model first (below).
 
 ## Quick start
 
@@ -20,6 +35,7 @@ cp .env.example .env
 
 ```bash
 .venv/bin/python scripts/get_datasets.py       # about 10 GB, into ../external
+.venv/bin/python scripts/get_datasets.py --more  # optional: about 14 GB more, into ../external/more
 .venv/bin/python scripts/train_cnn_rnn.py --train ../external/genbuster-train \
   --test new_videos=../external/genbuster-bench/id \
   --test unseen_generators=../external/genbuster-bench/ood \
@@ -31,6 +47,10 @@ Training saves the model into `models/`, so the app uses it straight away, and w
 confusion matrices to `reports/`. Add `--supplied DIR` (with `original_videos/` and
 `fake_reels/`) to test on your own videos as well. `scripts/fetch_data.py` downloads other
 Hugging Face or Kaggle datasets.
+
+With `--more`, add `--train ../external/genvideo --train ../external/more/genvideo`. Training
+caches about 1.8 MB of frames per video, so 34,000 videos need about 62 GB of free disk on top of
+the videos. `scripts/link_test.py` tests the running app on AI videos fetched by link.
 
 ## Run
 
@@ -62,7 +82,7 @@ No login is needed to check a video. The Admin page (batch scoring, model versio
 needs `TRUTHLENS_ADMIN_KEY` (32 characters or more); without one set, it stays closed. To require a
 key for everything, set `TRUTHLENS_AUTH_DISABLED=false` and `TRUTHLENS_USER_KEY`.
 
-**Check a video:** up to five files, or a link to a video file or to a YouTube, Vimeo, TikTok,
+**Check a video or image:** up to five files (MP4, MOV, WEBM, JPG, PNG, WEBP), or a link to a video file or to a YouTube, Vimeo, TikTok,
 Instagram, X, Facebook or Reddit page. You get a verdict, the frames that mattered, a downloadable
 report, what the file says about itself (Content Credentials), and a place to say whether the answer
 was right. **Accuracy:** confusion matrices and other measurements for each test set.
@@ -72,7 +92,7 @@ Downloading from video and social sites may break their terms of service. Set
 
 ## Results
 
-Model v0001, trained on 8,820 videos. "AI" here means a score of 50% or more.
+Live model v0001, trained on 8,820 videos. "AI" here means a score of 50% or more.
 
 | Test set | Videos (real / AI) | Accuracy | AI caught | Real wrongly flagged | ROC-AUC |
 |---|---|---|---|---|---|
@@ -84,12 +104,35 @@ Model v0001, trained on 8,820 videos. "AI" here means a score of 50% or more.
 
 **Do not rely on this model for videos from other sources.** On DeepAction it ranks videos
 worse than a coin toss. On the newest generators it misses more than half of the AI clips
-(the accuracy there looks high only because most of that set is real). The cause has not been
-investigated.
+(the accuracy there looks high only because most of that set is real).
 
 The validation score overstates real-world accuracy: CogVideoX clips are caught 91% of the
 time in validation but 52% in the separate test set. The two "generators" rows reuse the real
 videos of the "new videos" row. Confusion matrices are on the Results page and in `reports/`.
+
+### AI videos fetched by link
+
+1,036 videos from generators never used in training:
+
+| Source | Videos | Called AI | Uncertain | Called real |
+|---|---|---|---|---|
+| CogVideoX | 200 | 35% | 12% | 52% |
+| Distilled text-to-video models | 200 | 42% | 12% | 46% |
+| Step-Video | 128 | 31% | 13% | 55% |
+| Wan 2.1 14B | 200 | 22% | 10% | 68% |
+| Kling | 200 | 14% | 8% | 79% |
+| MiniMax | 108 | 8% | 12% | 80% |
+| **All** | **1,036** | **26%** | **11%** | **63%** |
+
+Real camera footage fetched by link has not been tested: the source limited requests after three
+videos.
+
+### What has been tried since
+
+On 6,000 training videos, training on more generators raised the average AUC on the three
+development sets by 0.07 (but flagged more real videos), and keeping finer picture detail did
+not pass. A full run on 33,701 videos was stopped before its last stage and has not been
+evaluated, so v0001 is still the live model.
 
 ## Model and data
 
@@ -113,6 +156,7 @@ not documented. Check this before any commercial use.
   and ten spread from start to end of a longer one (no length limit; files up to 2 GB). The score is
   their average, so a short AI part inside a long real video can be missed.
 * Training covers a few generators; accuracy on others is far lower (see Results).
+* Images are scored by a model trained on video, and have not been tested on camera photos.
 * A verdict is an estimate, not proof.
 
 ## Troubleshooting

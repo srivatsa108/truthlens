@@ -25,6 +25,18 @@
 Rule: an idea is kept if mean development AUC rises by at least 0.03 and no development set
 drops by more than 0.05.
 
+## Results (6,000 training videos each, development AUC)
+| Arm | DeepAction | Unseen generators | Newest generators | Kept? |
+|---|---|---|---|---|
+| base | 0.427 | 0.877 | 0.699 | - |
+| native | 0.525 | 0.777 | 0.745 | No: one set drops 0.10 |
+| wider | 0.588 | 0.856 | 0.765 | Yes: mean +0.07 |
+
+`wider` also flags more real video (16% to 19% on two sets, 44% to 55% on DeepAction).
+
+The full run (33,701 videos) finished the first two of three stages (validation AUC 0.942, same
+sources as training) and was stopped. It has not been calibrated or tested.
+
 ## Then
 1. Train the kept ideas together on all data.
 2. Run the frozen test once. Replace v0001 only if it catches more AI without wrongly
