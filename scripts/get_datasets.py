@@ -1,6 +1,8 @@
 """Download the datasets the model is trained and tested on, into ../external/.
 
-Usage: python scripts/get_datasets.py   (about 10 GB; safe to run again)
+Usage: python scripts/get_datasets.py          (about 10 GB; safe to run again)
+       python scripts/get_datasets.py --more   (14 more GenVideo shards, about 14 GB,
+                                               into ../external/more/)
 
 GenBuster-200K-mini and GenBuster-Bench (l8cv, MIT). DeepAction v1 (faridlab; AI clips
 CC BY 4.0, real clips under the Pexels licence), one AI clip per action and generator.
@@ -23,6 +25,7 @@ DEEPACTION = "faridlab/deepaction_v1"
 LABELS = {"real": "real", "fake": "ai"}
 GENVIDEO = "sshaiton/GenVideo-50k-shard"
 GENVIDEO_SHARDS = (0, 7, 23, 41, 58, 74)  # spread across the 84 shards
+MORE_SHARDS = tuple(n for n in range(3, 84, 4) if n not in GENVIDEO_SHARDS)[:14]
 
 
 def target_for(member: str) -> Path | None:
@@ -89,8 +92,8 @@ def genvideo_target(name: str, meta: dict[str, object]) -> Path | None:
     return Path("genvideo", label, source, Path(name).name)
 
 
-def genvideo() -> None:
-    for n in GENVIDEO_SHARDS:
+def genvideo(shards: tuple[int, ...] = GENVIDEO_SHARDS) -> None:
+    for n in shards:
         done = OUT / f".genvideo{n}.done"
         if done.exists():
             continue
@@ -122,6 +125,13 @@ def genvideo() -> None:
 
 
 def main() -> int:
+    global OUT
+    if sys.argv[1:] == ["--more"]:
+        OUT = OUT / "more"
+        OUT.mkdir(parents=True, exist_ok=True)
+        genvideo(MORE_SHARDS)
+        print("more", sum(1 for _ in OUT.rglob("*.mp4")), "videos")
+        return 0
     OUT.mkdir(parents=True, exist_ok=True)
     genbuster("l8cv/GenBuster-200K-mini", "GenBuster-200K-mini.zip")
     genbuster("l8cv/GenBuster-Bench", "GenBuster-Bench.zip")
