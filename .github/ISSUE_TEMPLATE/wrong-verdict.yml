@@ -1,0 +1,36 @@
+name: Wrong verdict
+description: TruthLens called a video or image wrong
+labels: [wrong-verdict]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Do not attach or link anything that shows a private person without their consent.
+        Issues are public.
+  - type: input
+    id: link
+    attributes:
+      label: Public link to the video or image
+    validations:
+      required: true
+  - type: dropdown
+    id: truth
+    attributes:
+      label: What is it really?
+      options: [Real camera footage, AI-made, Partly AI-made or edited]
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How do you know?
+      description: For example, you filmed it, or the generator that made it.
+    validations:
+      required: true
+  - type: textarea
+    id: verdict
+    attributes:
+      label: What did TruthLens say?
+      description: Verdict, score and model version.
+    validations:
+      required: true

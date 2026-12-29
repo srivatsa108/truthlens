@@ -86,6 +86,7 @@ class JustificationReport(BaseModel):
     frames: list[FrameItem]
     frame_scores: list[float] = []  # per-frame AI score timeline (CNN model)
     frame_times: list[float] = []  # seconds into the video, matching frame_scores
+    suspicious: list[dict[str, float]] = []  # start_s, end_s, p_fake over the AI line
     video_info: dict[str, Any] = {}  # container facts: fps, duration, size, codec
     sampling: dict[str, Any] = {}  # how the frames were sampled
     verification: list[dict[str, Any]] = []  # checks run on this clip: name, ok, detail

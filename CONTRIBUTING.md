@@ -11,7 +11,8 @@ python3.12 -m venv .venv
 ## Most useful contributions
 1. Videos the model gets wrong, as public links with the true answer and how you know it.
 2. Real camera footage and new generators for testing.
-3. Training experiments that raise accuracy on unfamiliar sources. See `docs/PLAN.md`.
+3. Results from another detector on the [benchmark](benchmark/README.md).
+4. Training experiments that raise accuracy on unfamiliar sources. See `docs/PLAN.md`.
 
 ## Rules
 * No pretrained models.

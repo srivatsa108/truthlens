@@ -8,6 +8,10 @@ video, image or frame is sent to anyone else.
 How it works and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Licence:
 [Apache-2.0](LICENSE). What the model can and cannot do: [MODEL_CARD.md](MODEL_CARD.md).
 
+Two promises are checked by tests: the model stays about a million parameters, and a file you
+upload is analysed without any network connection. When a sampled part of a video is over the AI
+line, its time range is listed, even if the video as a whole is not called AI.
+
 ## Help wanted
 
 **The open problem:** the model misses most AI video from generators it has not seen. On 1,036
@@ -50,7 +54,8 @@ Hugging Face or Kaggle datasets.
 
 With `--more`, add `--train ../external/genvideo --train ../external/more/genvideo`. Training
 caches about 1.8 MB of frames per video, so 34,000 videos need about 62 GB of free disk on top of
-the videos. `scripts/link_test.py` tests the running app on AI videos fetched by link.
+the videos. `scripts/benchmark.py` tests it, or any other detector, on a fixed list of linked videos: see
+[benchmark/README.md](benchmark/README.md).
 
 ## Run
 

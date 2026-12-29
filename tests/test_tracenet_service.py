@@ -13,10 +13,15 @@ from truthlens.bootstrap import build_deps
 from truthlens.cnnrnn.artifact import KIND, load_tracenet, save_tracenet
 from truthlens.cnnrnn.model import TraceNet
 from truthlens.config import Settings
+from truthlens.domain.models import Verdict
 from truthlens.errors import ConfigError
 from truthlens.jobs.handlers import evaluate_job, robustness_job
 from truthlens.modeling.store import ModelRegistry
-from truthlens.services.trace_detection_service import sampling_facts
+from truthlens.services.trace_detection_service import (
+    hidden_parts_note,
+    sampling_facts,
+    suspicious_ranges,
+)
 from truthlens.services.verify import quick_verify
 
 
@@ -94,3 +99,22 @@ def test_stability_check_rescores_changed_copies(tmp_path: Path, cfg) -> None:
     assert [v["name"] for v in st["variants"]] == ["crop", "blur", "recompression"]
     assert all(0.0 <= v["p_fake"] <= 1.0 and v["verdict"] for v in st["variants"])
     assert st["stable"] == all(v["verdict"] == out["verdict"] for v in st["variants"])
+
+
+def test_ranges_over_the_ai_line_are_listed_and_joined() -> None:
+    probs = np.array([0.1, 0.9, 0.7, 0.2, 0.8])
+    starts = [0.0, 10.0, 11.0, 20.0, 30.0]
+    assert suspicious_ranges(probs, starts, high=0.65, duration=31.0) == [
+        {"start_s": 10.0, "end_s": 13.0, "p_fake": 0.9},
+        {"start_s": 30.0, "end_s": 31.0, "p_fake": 0.8},
+    ]
+    assert suspicious_ranges(probs, starts, high=0.95, duration=31.0) == []
+
+
+def test_a_short_ai_part_is_named_even_when_the_average_is_real() -> None:
+    parts = [{"start_s": 62.0, "end_s": 64.0, "p_fake": 0.91}]
+    note = hidden_parts_note(Verdict.LIKELY_REAL, parts)
+    assert note and "1:02.0 to 1:04.0 (91%)" in note
+    assert hidden_parts_note(Verdict.UNCERTAIN, parts)
+    assert hidden_parts_note(Verdict.LIKELY_AI, parts) is None
+    assert hidden_parts_note(Verdict.LIKELY_REAL, []) is None

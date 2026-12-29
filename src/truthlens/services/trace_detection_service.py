@@ -81,6 +81,51 @@ def _clock(seconds: float) -> str:
     return f"{tenths // 600}:{tenths % 600 / 10:04.1f}"
 
 
+def suspicious_ranges(
+    window_probs: NDArray[np.float64],
+    starts: list[float],
+    high: float,
+    duration: float,
+) -> list[dict[str, float]]:
+    """Stretches of the video whose sampled parts are over the AI line."""
+    out: list[dict[str, float]] = []
+    for start, p in sorted(zip(starts, window_probs.tolist(), strict=True)):
+        if p <= high:
+            continue
+        end = start + SECONDS
+        if duration > 0:
+            end = min(end, duration)
+        if out and start <= out[-1]["end_s"]:
+            out[-1]["end_s"] = max(out[-1]["end_s"], round(end, 2))
+            out[-1]["p_fake"] = max(out[-1]["p_fake"], round(p, 4))
+        else:
+            out.append(
+                {
+                    "start_s": round(start, 2),
+                    "end_s": round(end, 2),
+                    "p_fake": round(p, 4),
+                }
+            )
+    return out
+
+
+def _listed(parts: list[dict[str, float]]) -> str:
+    return ", ".join(
+        f"{_clock(r['start_s'])} to {_clock(r['end_s'])} ({r['p_fake']:.0%})"
+        for r in parts
+    )
+
+
+def hidden_parts_note(verdict: Verdict, parts: list[dict[str, float]]) -> str | None:
+    """A warning for when some part looks AI-made and the whole video was not called AI."""
+    if not parts or verdict is Verdict.LIKELY_AI:
+        return None
+    return (
+        "Parts of this video look AI-made although the average does not: "
+        f"{_listed(parts)}."
+    )
+
+
 def sampling_facts(info: dict[str, Any]) -> dict[str, Any]:
     """Which source frames were looked at, for the UI. Mirrors data.read_windows."""
     duration = float(info.get("duration_s") or 0.0)
@@ -197,6 +242,7 @@ class TraceDetectionService:
         report.frames = report.frames[:1]
         report.frame_scores, report.frame_times, report.sampling = [], [], {}
         report.counterfactual = ""
+        report.suspicious = []
         report.reasoning = [
             report.reasoning[0],
             "One still picture was scored.",
@@ -289,6 +335,15 @@ class TraceDetectionService:
             for w in {w for w, _ in shown}
         }
         warnings = frame_shortcut_warnings(windows[0])
+        parts = suspicious_ranges(
+            s.window_probs,
+            starts,
+            self._thr[1],
+            float(info.get("duration_s") or 0.0),
+        )
+        hidden = hidden_parts_note(verdict, parts)
+        if hidden:
+            warnings.insert(0, hidden)
         if s.window_probs.max() - s.window_probs.min() > 0.5:
             warnings.append("Parts of the video score very differently.")
         if s.band[1] - s.band[0] > 0.4:
@@ -367,7 +422,9 @@ class TraceDetectionService:
             video_info=info,
             sampling=sampling_facts(info),
             verification=[{"check": c, "ok": ok, "detail": d} for c, ok, d in checks],
-            reasoning=self._reasoning(s, verdict, warnings, starts),
+            reasoning=self._reasoning(s, verdict, warnings, starts)
+            + ([f"Parts over the AI line: {_listed(parts)}."] if parts else []),
+            suspicious=parts,
             contributions={},
             disclaimer=DISCLAIMER,
         )

@@ -11,7 +11,7 @@
 
 ## Test sets
 * Development (used to choose): DeepAction, GenBuster-Bench unseen and newest generators.
-* Frozen (looked at once, for the winner): the AI link sets in `scripts/link_test.py`.
+* Frozen (looked at once, for the winner): the AI link sets in `scripts/benchmark.py`.
   Their v0001 scores are the baseline above. Real videos: every other one of
   GenBuster-Bench `id`; development uses the rest.
 
