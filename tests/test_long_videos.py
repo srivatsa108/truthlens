@@ -5,8 +5,13 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from truthlens.cnnrnn.data import FRAMES, SIZE, read_windows
 from truthlens.config import load_config
+from truthlens.domain.models import VideoMeta
+from truthlens.errors import ValidationFailed
+from truthlens.ingest.probe import check_caps
 
 
 def _clip(path: Path, seconds: int) -> Path:
@@ -45,3 +50,14 @@ def test_shipped_limits_allow_long_videos() -> None:
     # No practical length limit: the file size cap is what bounds a request.
     assert (lim.max_upload_mb, lim.max_duration_s) == (2048, 86400.0)
     assert lim.max_frames >= 86400 * 60
+
+
+def test_a_configured_length_cap_is_still_enforced() -> None:
+    cfg = load_config(Path("config/truthlens.toml"))
+    meta = VideoMeta(
+        duration_s=cfg.limits.max_duration_s + 1, width=64, height=64, fps=1,
+        n_frames=100, codec="h264", bitrate=1.0, size_bytes=1,
+        n_video_streams=1, n_audio_streams=0,
+    )  # fmt: skip
+    with pytest.raises(ValidationFailed, match="longer"):
+        check_caps(meta, cfg)

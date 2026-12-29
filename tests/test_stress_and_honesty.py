@@ -63,10 +63,6 @@ def test_malformed_upload_flood_gets_4xx_and_leaves_nothing_behind(
     ffmpeg(
         "-f", "lavfi", "-i", "color=c=black:size=3840x2160:rate=1:duration=1", str(huge)
     )
-    long = tmp_path / "long.mp4"
-    ffmpeg(
-        "-f", "lavfi", "-i", "color=c=black:size=64x64:rate=1:duration=601", str(long)
-    )
     multi = tmp_path / "multi.mp4"
     ffmpeg("-f", "lavfi", "-i", "testsrc=duration=2:size=64x64:rate=10", "-f", "lavfi", "-i",
            "testsrc=duration=2:size=64x64:rate=10", "-map", "0", "-map", "1", str(multi))  # fmt: skip
@@ -76,7 +72,6 @@ def test_malformed_upload_flood_gets_4xx_and_leaves_nothing_behind(
         "trunc.mp4": good.read_bytes()[:300],
         "junk.mp4": b"\x00\x00\x00\x18ftypmp42" + b"junk" * 200,
         "huge.mp4": huge.read_bytes(),
-        "long.mp4": long.read_bytes(),
         "multi.mp4": multi.read_bytes(),
     }
     before = tmp_files()

@@ -72,13 +72,25 @@ def holdout(
     return [i for i in range(len(items)) if i not in held], sorted(val)
 
 
-def normalise(src: Path, dst: Path, seconds: int, start: float = 0.0) -> None:
+# "scaled": the whole picture, shrunk. "native": the middle at original resolution, so the
+# fine traces a generator leaves are not resampled away. Videos under SIZE are enlarged.
+_GROW = f"max(1\\,{SIZE}/min(iw\\,ih))"
+_PICTURE = {
+    False: ("scale=320:320:force_original_aspect_ratio=increase,crop=320:320", "28"),
+    True: (f"scale=w=ceil(iw*{_GROW}):h=ceil(ih*{_GROW}),crop={SIZE}:{SIZE}", "18"),
+}
+
+
+def normalise(
+    src: Path, dst: Path, seconds: int, start: float = 0.0, native: bool = False
+) -> None:
     """Same size, frame rate and codec for every video, so format cannot give the class away."""
+    picture, crf = _PICTURE[native]
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file",
         "-ss", f"{start:.3f}", "-i", str(src), "-t", str(seconds), "-an",
-        "-vf", f"fps={RATE},scale=320:320:force_original_aspect_ratio=increase,crop=320:320",
-        "-c:v", "libx264", "-crf", "28", "-pix_fmt", "yuv420p", str(dst),
+        "-vf", f"fps={RATE},{picture}",
+        "-c:v", "libx264", "-crf", crf, "-pix_fmt", "yuv420p", str(dst),
     ]  # fmt: skip
     try:
         subprocess.run(cmd, check=True, capture_output=True, timeout=120)
@@ -86,10 +98,16 @@ def normalise(src: Path, dst: Path, seconds: int, start: float = 0.0) -> None:
         raise DecodeError("The video could not be normalised.") from exc
 
 
-def _decode(video: Path, scratch: Path, seconds: int, start: float = 0.0) -> FrameStack:
+def _decode(
+    video: Path,
+    scratch: Path,
+    seconds: int,
+    start: float = 0.0,
+    native: bool = False,
+) -> FrameStack:
     """Every frame of `seconds` from `start`, normalised, at RATE per second."""
     try:
-        normalise(video.resolve(), scratch, seconds, start)
+        normalise(video.resolve(), scratch, seconds, start, native)
         cap = cv2.VideoCapture(str(scratch))
         out: list[np.ndarray] = []
         try:
@@ -122,9 +140,9 @@ def window(clip: FrameStack, stride: int, start: int = 0) -> FrameStack:
     return picked
 
 
-def read_video(video: Path, scratch: Path) -> FrameStack:
+def read_video(video: Path, scratch: Path, native: bool = False) -> FrameStack:
     """The stored training frames: up to CACHED of them."""
-    return _decode(video, scratch, CACHED // RATE)
+    return _decode(video, scratch, CACHED // RATE, native=native)
 
 
 def _spread_windows(
@@ -160,12 +178,12 @@ def read_windows(
     return stack, [s / RATE for s in starts]
 
 
-def frames_for(video: Path, cache: Path) -> Path:
+def frames_for(video: Path, cache: Path, native: bool = False) -> Path:
     """Path of the cached (up to CACHED, SIZE, SIZE, 3) array for one video."""
     cache.mkdir(parents=True, exist_ok=True)
     target = cache_path(cache, video, CACHED, SIZE)
     if not target.exists():
-        frames = read_video(video, target.with_suffix(".norm.mp4"))
+        frames = read_video(video, target.with_suffix(".norm.mp4"), native)
         tmp = target.with_suffix(".tmp.npy")
         np.save(tmp, frames, allow_pickle=False)
         tmp.replace(target)
@@ -173,13 +191,13 @@ def frames_for(video: Path, cache: Path) -> Path:
 
 
 def prepare(
-    items: list[Item], cache: Path, workers: int = 6
+    items: list[Item], cache: Path, workers: int = 6, native: bool = False
 ) -> tuple[list[Item], list[Path], list[str]]:
     """Cache every video. Unreadable ones are skipped and reported, never fatal."""
 
     def one(it: Item) -> Path | str:
         try:
-            return frames_for(it.path, cache)
+            return frames_for(it.path, cache, native)
         except DecodeError as exc:
             return f"{it.path.name}: {exc.message}"
 
