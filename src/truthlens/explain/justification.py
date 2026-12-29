@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -43,6 +44,7 @@ class FrameItem(BaseModel):
     reason: str
     thumb: str
     cam_thumb: str = ""
+    time_s: float = 0.0
 
 
 class StabilityResult(BaseModel):
@@ -83,6 +85,7 @@ class JustificationReport(BaseModel):
     model_level: ModelLevel
     frames: list[FrameItem]
     frame_scores: list[float] = []  # per-frame AI score timeline (CNN model)
+    frame_times: list[float] = []  # seconds into the video, matching frame_scores
     video_info: dict[str, Any] = {}  # container facts: fps, duration, size, codec
     sampling: dict[str, Any] = {}  # how the frames were sampled
     verification: list[dict[str, Any]] = []  # checks run on this clip: name, ok, detail
@@ -303,6 +306,38 @@ class JustificationBuilder:
         )
 
 
+def _checking_section(report: JustificationReport) -> str:
+    """What was examined and how, so someone else can repeat the test."""
+    e = html.escape
+    v, s = report.video_info, report.sampling
+    facts = [f"Made on {datetime.now(UTC):%Y-%m-%d %H:%M} UTC."]
+    if v:
+        facts.append(
+            f"File: {v.get('duration_s', 0)} s, {v.get('width', '?')} x "
+            f"{v.get('height', '?')}, {v.get('codec', '?')}."
+        )
+    if times := s.get("timestamps_s"):
+        facts.append(
+            f"{s.get('frames_sampled', len(times))} frames read, "
+            f"{s.get('seconds_examined', 0)} s examined, from {times[0]} to "
+            f"{times[-1]} s."
+        )
+    rows = "".join(f"<li>{e(x)}</li>" for x in [*facts, *report.reasoning])
+    checks = "".join(
+        f"<li>{'OK' if c.get('ok') else 'CHECK'}: {e(str(c.get('check', '')))} "
+        f"({e(str(c.get('detail', '')))})</li>"
+        for c in report.verification
+    )
+    return (
+        f"<h2>What was examined</h2><ul>{rows}</ul>"
+        + (f"<h2>Checks run</h2><ul>{checks}</ul>" if checks else "")
+        + "<h2>How to check this result</h2><p>Upload the same original file again "
+        "and compare the score and the model version. A re-saved or re-shared copy "
+        "can score differently. This report is not signed and can be edited, so "
+        "trust the repeat test over the document.</p>"
+    )
+
+
 def render_html(report: JustificationReport) -> str:
     """Fixed template. Every dynamic value goes through html.escape; no video inside."""
     e = html.escape
@@ -313,16 +348,16 @@ def render_html(report: JustificationReport) -> str:
     if report.frame_scores and not report.evidence_for and not report.counter_evidence:
         bars = "".join(
             f"<div style='display:flex;align-items:center;gap:8px;margin:2px 0;font-size:12px'>"
-            f"<span style='width:58px'>Frame {i + 1}</span>"
+            f"<span style='width:58px'>{report.frame_times[i]:.1f} s</span>"
+            if report.frame_times
+            else f"<span style='width:58px'>Frame {i + 1}</span>"
             f"<div style='flex:1;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden'>"
             f"<div style='width:{min(max(v, 0.0), 1.0) * 100:.0f}%;height:100%;"
             f"background:{'#dc2626' if v >= 0.5 else '#059669'}'></div></div>"
             f"<span style='width:38px;text-align:right'>{v:.0%}</span></div>"
             for i, v in enumerate(report.frame_scores)
         )
-        why_section = (
-            f"<h2>Frame-by-frame AI score</h2><p>{e(report.counterfactual)}</p>{bars}"
-        )
+        why_section = f"<h2>AI score through each sampled part</h2><p>{e(report.counterfactual)}</p>{bars}"
     else:
         why_section = (
             f"<h2>Why this verdict</h2><ul>{items(report.evidence_for)}</ul>"
@@ -351,6 +386,7 @@ def render_html(report: JustificationReport) -> str:
         f"<h1>TruthLens report</h1><p><b>{e(report.verdict)}</b>: probability of AI {report.p_fake:.2f} "
         f"(band {report.band_low:.2f} to {report.band_high:.2f}). {e(report.band_note)}</p>"
         f"{why_section}"
+        f"{_checking_section(report)}"
         f"<h2>How reliable</h2><p>{e(r.novelty_note)}</p><p>{e(r.calibration_statement)}</p>"
         f"<ul>{''.join(f'<li>{e(w)}</li>' for w in r.quality_warnings)}</ul>"
         f"<h2>Why this model</h2><p>{e(report.model_level.model_name)} {e(report.model_level.version)}; "

@@ -42,5 +42,6 @@ def test_overstated_duration_keeps_the_readable_windows(tmp_path: Path) -> None:
 
 def test_shipped_limits_allow_long_videos() -> None:
     lim = load_config(Path("config/truthlens.toml")).limits
-    assert (lim.max_upload_mb, lim.max_duration_s) == (500, 600.0)
-    assert lim.max_frames >= 600 * 60
+    # No practical length limit: the file size cap is what bounds a request.
+    assert (lim.max_upload_mb, lim.max_duration_s) == (2048, 86400.0)
+    assert lim.max_frames >= 86400 * 60

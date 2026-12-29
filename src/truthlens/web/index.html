@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TruthLens: is this video real or made by AI?</title>
+<title>TruthLens: is this video or image real or made by AI?</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
@@ -20,7 +20,7 @@
       <span>TruthLens</span>
     </a>
     <nav aria-label="Pages">
-      <a href="#check">Check a video</a>
+      <a href="#check">Check media</a>
       <a href="#accuracy">Accuracy</a>
       <a href="#admin">Admin</a>
     </nav>
@@ -51,15 +51,14 @@
 <main>
   <section id="page-check">
     <div class="hero">
-      <p class="eyebrow">Local video forensics</p>
-      <h1>Is this video real, or made by AI?</h1>
-      <p class="lead">Runs entirely on this server. Nothing is shared with third parties, and uploaded videos are deleted after analysis.</p>
+      <h1>Is this video or image real, or made by AI?</h1>
+      <p class="lead">Runs locally on this server. No video or image leaves it, and uploads are deleted right after analysis.</p>
     </div>
 
     <div class="split">
       <form id="ask" class="hud">
         <fieldset class="source">
-          <legend>Where is the video?</legend>
+          <legend>Where is the file?</legend>
           <div class="segmented">
             <label class="seg"><input type="radio" name="source" value="file" checked><span>On this device</span></label>
             <label class="seg"><input type="radio" name="source" value="link"><span>At a link</span></label>
@@ -71,10 +70,10 @@
             <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span class="drop-title">Drop up to 5 videos here, or <strong>choose files</strong></span>
-            <span class="formats" aria-hidden="true"><span>MP4</span><span>MOV</span><span>WEBM</span></span>
-            <small id="caps">Up to 250 MB and 10 minutes each.</small>
-            <input id="files" class="sr-only" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" multiple>
+            <span class="drop-title">Drop up to 5 videos or images, or <strong>choose files</strong></span>
+            <span class="formats" aria-hidden="true"><span>MP4</span><span>MOV</span><span>WEBM</span><span>JPG</span><span>PNG</span><span>WEBP</span></span>
+            <small id="caps">Any length, up to 2048 MB each.</small>
+            <input id="files" class="sr-only" type="file" accept=".mp4,.mov,.webm,.jpg,.jpeg,.png,.webp,video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp" multiple>
           </label>
           <div class="chosen-head" id="chosen-head" hidden>
             <span id="chosen-count" class="muted"></span>
@@ -82,6 +81,7 @@
           </div>
           <ul id="chosen" class="chosen"></ul>
           <video id="preview" controls muted hidden></video>
+          <img id="preview-img" class="preview-img" alt="Selected image preview" hidden>
         </div>
 
         <div id="from-link" hidden>
@@ -101,38 +101,39 @@
         <button id="go" class="primary-cta" disabled>Analyse</button>
         <p class="privacy-note">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 4 4.5v4.8c0 3.7 2.5 7 6 8.2 3.5-1.2 6-4.5 6-8.2V4.5L10 2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m7.5 10 1.7 1.7 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>Videos are deleted immediately after analysis.</span>
+          <span>Files are deleted immediately after analysis.</span>
         </p>
       </form>
 
       <div class="stage hud">
         <div class="lens" id="lens" data-state="idle">
           <div class="lens-glow" aria-hidden="true"></div>
+          <div class="radar-sweep" aria-hidden="true"></div>
+          <div class="sonar" aria-hidden="true"><i></i><i></i></div>
           <svg viewBox="0 0 200 200" aria-hidden="true">
-            <circle class="ticks" cx="100" cy="100" r="94" pathLength="120"/>
-            <circle class="orbit" cx="100" cy="100" r="83" pathLength="100"/>
-            <circle class="track" cx="100" cy="100" r="68" pathLength="100"/>
-            <circle class="fill" id="arc" cx="100" cy="100" r="68" pathLength="100" transform="rotate(-90 100 100)"/>
-            <circle class="core" cx="100" cy="100" r="52" pathLength="100"/>
+            <circle class="ticks" cx="100" cy="100" r="93" pathLength="120"/>
+            <circle class="orbit" cx="100" cy="100" r="85" pathLength="100"/>
+            <circle class="track" cx="100" cy="100" r="72" pathLength="100"/>
+            <circle class="spin" cx="100" cy="100" r="72" pathLength="100" transform="rotate(-90 100 100)"/>
+            <circle class="fill" id="arc" cx="100" cy="100" r="72" pathLength="100" transform="rotate(-90 100 100)"/>
+            <circle class="core" cx="100" cy="100" r="56" pathLength="100"/>
           </svg>
-          <div class="readout"><strong id="big">Ready</strong><span id="small">no video yet</span></div>
+          <div class="readout"><strong id="big">Ready</strong><span id="small">no file yet</span></div>
         </div>
-        <p id="say" class="say" role="status">Give me a video and I will tell you whether it looks filmed or generated.</p>
+        <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <p id="say" class="say" role="status">Give me a video or image and I will tell you whether it looks real or AI-generated.</p>
         <div class="row centre" id="actions"></div>
         <div id="out">
           <div class="intro-grid">
             <div class="intro-card">
-              <span class="intro-num">01</span>
               <strong>Picture</strong>
               <p>Looks for visual cues across up to three short stretches of the clip.</p>
             </div>
             <div class="intro-card">
-              <span class="intro-num">02</span>
               <strong>Grain</strong>
               <p>Studies fine residual noise left behind when the scene is removed.</p>
             </div>
             <div class="intro-card">
-              <span class="intro-num">03</span>
               <strong>Motion</strong>
               <p>Checks how both the picture and grain change from frame to frame.</p>
             </div>
@@ -145,7 +146,6 @@
 
   <section id="page-accuracy" hidden>
     <div class="hero">
-      <p class="eyebrow">Evaluation &amp; limits</p>
       <h1>How often is it right?</h1>
     </div>
     <div id="accuracy"></div>
@@ -153,7 +153,6 @@
 
   <section id="page-admin" hidden>
     <div class="hero">
-      <p class="eyebrow">Operations</p>
       <h1>Admin</h1>
     </div>
     <form id="adminsign" class="hud narrow-card">

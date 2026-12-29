@@ -9,7 +9,9 @@ let thresholds = { low: 0.35, high: 0.65 };
 let maxUploadMb = 250;
 let busy = false;
 let stop = null; // ends the request in flight
-const EXTENSIONS = ["mp4", "mov", "webm"];
+const EXTENSIONS = ["mp4", "mov", "webm", "jpg", "jpeg", "png", "webp"];
+const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
+const isImageName = (name) => IMAGE_EXTS.has((name.split(".").pop() || "").toLowerCase());
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -145,7 +147,7 @@ async function checkServer() {
 /* ---------- check a video ---------- */
 
 function problemWith(file) {
-  if (!EXTENSIONS.includes(file.name.split(".").pop().toLowerCase())) return "not an mp4, mov or webm file";
+  if (!EXTENSIONS.includes(file.name.split(".").pop().toLowerCase())) return "not an mp4, mov, webm, jpg, png or webp file";
   if (file.size > maxUploadMb * 1024 * 1024) return `larger than ${maxUploadMb} MB`;
   return file.size ? "" : "empty";
 }
@@ -179,13 +181,19 @@ function showChosen() {
     items.push(el("li", { class: "warn" }, el("span", { text: `Only the first ${MAX_FILES} are analysed.` })));
   }
   $("chosen-head").hidden = all.length === 0;
-  $("chosen-count").textContent = files.length ? `${files.length} ready to analyse` : "No valid videos selected";
+  $("chosen-count").textContent = files.length ? `${files.length} ready to analyse` : "No valid files selected";
   $("chosen").replaceChildren(...items);
   if (previewUrl) URL.revokeObjectURL(previewUrl);
-  if (!busy && files.length) say(`${files.length === 1 ? "Video loaded" : `${files.length} videos loaded`}. Press Analyse when you are ready.`);
-  previewUrl = files.length === 1 ? URL.createObjectURL(files[0]) : "";
-  $("preview").hidden = !previewUrl;
-  if (previewUrl) $("preview").src = previewUrl;
+  if (!busy && files.length) say(`${files.length === 1 ? "File loaded" : `${files.length} files loaded`}. Press Analyse when you are ready.`);
+  const single = files.length === 1 ? files[0] : null;
+  previewUrl = single ? URL.createObjectURL(single) : "";
+  const showImg = Boolean(single && isImageName(single.name));
+  const showVid = Boolean(single && !isImageName(single.name));
+  $("preview-img").hidden = !showImg;
+  $("preview").hidden = !showVid;
+  if (showImg) $("preview-img").src = previewUrl;
+  else $("preview-img").removeAttribute("src");
+  if (showVid) $("preview").src = previewUrl;
   else $("preview").removeAttribute("src");
   refreshForm();
 }
@@ -303,7 +311,7 @@ function result({ name, file, res }) {
   const title = { "likely real": "Likely real", uncertain: "Not sure", "likely AI": "Likely AI" }[res.verdict] || res.verdict;
   const out = [
     el("div", { class: "verdict-card" },
-      el("p", { class: "verdict-file", text: name }),
+      el("p", { class: "verdict-file", text: res.media_type === "image" ? `Still image · ${name}` : name }),
       el("div", { class: "verdict-head" },
         el("h2", { class: `verdict ${tone(res.verdict)}`, text: title }),
         el("span", { class: `pill ${tone(res.verdict)}`, text: `${whole(res.p_fake)} AI chance` })),
@@ -331,24 +339,33 @@ function result({ name, file, res }) {
 
 const fold = (title, ...body) => el("details", {}, el("summary", { text: title }), ...body);
 
+// Cut to tenths, not rounded: the server's captions do the same.
+const clock = (s) => {
+  const tenths = Math.floor(s * 10 + 1e-6);
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
+};
+
 function frameBars(j) {
+  const times = j.frame_times || [];
+  const perPart = 8;
   const bars = j.frame_scores.map((s, i) => {
-    const bar = el("i", { class: s >= 0.5 ? "high" : "", title: `Frame ${i + 1}: ${whole(s)} AI` });
+    const cls = [s >= 0.5 ? "high" : "", i && i % perPart === 0 ? "part" : ""].join(" ").trim();
+    const bar = el("i", { class: cls, title: `${clock(times[i] ?? 0)}: ${whole(s)} AI` });
     bar.style.height = `${Math.max(s, 0.02) * 100}%`;
     return bar;
   });
-  return [el("h3", { text: "Each sampled frame on its own" }), el("div", { class: "bars" }, ...bars),
-    el("small", { text: "Taller leans AI. The dashed line is 50%. The answer uses all frames together." })];
+  return [el("h3", { text: "Running score through each sampled part" }), el("div", { class: "bars" }, ...bars),
+    el("small", { text: "Each group is one 2 second part, in order through the video. A bar is the score after that frame and the ones before it in its group. Taller leans AI; the dashed line is 50%." })];
 }
 
 function frameStrip(frames) {
   const image = (b64, alt) => el("img", { src: `data:image/jpeg;base64,${b64}`, alt });
   return [el("h3", { text: "What the model looked at most" }),
     el("div", { class: "strip" }, ...frames.map((f) => el("figure", {},
-      image(f.thumb, `Frame ${f.index + 1}`),
-      f.cam_thumb ? image(f.cam_thumb, `Heat map of frame ${f.index + 1}`) : null,
+      image(f.thumb, `Frame at ${clock(f.time_s)}`),
+      f.cam_thumb ? image(f.cam_thumb, `Heat map at ${clock(f.time_s)}`) : null,
       el("figcaption", { text: f.reason })))),
-    el("small", { text: "In the heat maps, warm areas moved the score most. This is where the model looked, not proof of where a video was edited." })];
+    el("small", { text: "These come from the parts that leaned most toward the answer. In the heat maps, warm areas moved the score most. This is where the model looked, not proof of where a video was edited." })];
 }
 
 function trust(r, bandNote) {
@@ -628,10 +645,7 @@ async function start() {
   try {
     const me = await call("/v1/me");
     maxUploadMb = me.max_upload_mb || maxUploadMb;
-    const mins = Number.isFinite(me.max_duration_s) ? Math.round(me.max_duration_s / 60) : null;
-    $("caps").textContent = mins
-      ? `Up to ${maxUploadMb} MB and ${mins} minutes each.`
-      : `Up to ${maxUploadMb} MB each.`;
+    $("caps").textContent = `Any length, up to ${maxUploadMb} MB each.`;
   } catch { /* the server checks the size again */ }
   try {
     const s = await call("/v1/model-summary");
@@ -661,8 +675,8 @@ $("files").addEventListener("change", showChosen);
 $("clear-files").addEventListener("click", () => {
   $("files").value = "";
   showChosen();
-  lens("idle", "Ready", "no video yet", 0);
-  say("Give me a video and I will tell you whether it looks filmed or generated.");
+  lens("idle", "Ready", "no file yet", 0);
+  say("Give me a video or image and I will tell you whether it looks real or AI-generated.");
 });
 $("link").addEventListener("input", refreshForm);
 for (const r of document.querySelectorAll("input[name=source]")) r.addEventListener("change", refreshForm);

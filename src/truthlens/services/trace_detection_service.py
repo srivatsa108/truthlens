@@ -8,11 +8,21 @@ from typing import Any
 
 import cv2
 import numpy as np
+from numpy.typing import NDArray
 
 from truthlens.cnn.confounds import frame_shortcut_warnings
 from truthlens.cnn.frames import FrameStack
 from truthlens.cnnrnn.artifact import LoadedTraceNet
-from truthlens.cnnrnn.data import FRAMES, RATE, SECONDS, SIZE, STRIDE
+from truthlens.cnnrnn.data import (
+    FRAMES,
+    LONG_WINDOWS,
+    MAX_SECONDS,
+    RATE,
+    SECONDS,
+    SIZE,
+    STRIDE,
+    WINDOWS,
+)
 from truthlens.cnnrnn.evaluate import Platt
 from truthlens.cnnrnn.serve import TraceScore, heatmaps, score
 from truthlens.config import AppConfig
@@ -31,11 +41,44 @@ from truthlens.explain.justification import (
 from truthlens.services.detection_service import verdict_for
 
 LIMITATIONS = [
-    f"At most three {SECONDS} second windows of the first 30 s are examined.",
+    f"Only short samples are examined: up to {WINDOWS} windows of {SECONDS} seconds, "
+    f"or {LONG_WINDOWS} for videos over {MAX_SECONDS} s. A short edit can be missed.",
     "Trained on short clips from a few video generators; newer ones may be missed.",
     "Heavy compression, filters or re-uploads can shift the score.",
     "It sees how a clip looks, not who made it or whether the content is true.",
 ]
+
+
+def frame_times(starts: list[float]) -> list[float]:
+    """When each sampled frame occurs, window after window."""
+    return [round(s + i * STRIDE / RATE, 2) for s in starts for i in range(FRAMES)]
+
+
+def pick_frames(
+    window_probs: NDArray[np.float64],
+    attention: NDArray[np.float64],
+    times: list[float],
+    toward_ai: bool,
+    count: int = 4,
+) -> list[tuple[int, int]]:
+    """(window, frame) pairs from the windows leaning hardest toward the answer.
+
+    One frame from each window first, in the order the model weighted them.
+    """
+    order = np.argsort(-window_probs if toward_ai else window_probs, kind="stable")
+    ranked = [np.argsort(-attention[w], kind="stable") for w in order]
+    picked: dict[float, tuple[int, int]] = {}
+    for rank in range(attention.shape[1]):
+        for w, frames in zip(order, ranked, strict=True):
+            pair = (int(w), int(frames[rank]))
+            if len(picked) < count:
+                picked.setdefault(times[pair[0] * FRAMES + pair[1]], pair)
+    return [picked[t] for t in sorted(picked)]
+
+
+def _clock(seconds: float) -> str:
+    tenths = int(seconds * 10 + 1e-6)  # cut, not rounded: app.js does the same
+    return f"{tenths // 600}:{tenths % 600 / 10:04.1f}"
 
 
 def sampling_facts(info: dict[str, Any]) -> dict[str, Any]:
@@ -136,6 +179,44 @@ class TraceDetectionService:
             "report_html": render_html(report),
         }
 
+    def analyze_image(self, path: Path, with_stability: bool = False) -> dict[str, Any]:
+        """Score a still image with TraceNet (appearance + noise; no motion cues)."""
+        out = self._backend.analyze(path, "tracenet_image")
+        raw = base64.b64decode(out["frame_b64"])
+        still = np.frombuffer(raw, dtype=np.uint8).reshape(SIZE, SIZE, 3)
+        frames = np.repeat(still[None, None, ...], FRAMES, axis=1)
+        info: dict[str, Any] = {
+            "width": int(out["width"]),
+            "height": int(out["height"]),
+            "codec": path.suffix.lower().lstrip("."),
+        }
+        s = score(self._m.model, self._platt, frames)
+        stability = self._stability(frames, s.p_fake) if with_stability else None
+        report = self._report(s, frames, info, stability)
+        # One picture repeated has no timeline, parts or motion to describe.
+        report.frames = report.frames[:1]
+        report.frame_scores, report.frame_times, report.sampling = [], [], {}
+        report.counterfactual = ""
+        report.reasoning = [
+            report.reasoning[0],
+            "One still picture was scored.",
+        ]
+        if report.frames:
+            report.frames[0].reason = "Still image analysed (no motion cues)"
+        report.reliability.quality_warnings.insert(
+            0,
+            "This is a still image. TruthLens was trained on video clips, so motion "
+            "cues are absent and this score is less reliable than for video.",
+        )
+        return {
+            "media_type": "image",
+            "p_fake": report.p_fake,
+            "verdict": report.verdict,
+            "confidence_band": [report.band_low, report.band_high],
+            "justification": report.model_dump(),
+            "report_html": render_html(report),
+        }
+
     def _stability(self, frames: FrameStack, base: float) -> StabilityResult:
         v0 = verdict_for(base, *self._thr)
         variants: list[dict[str, Any]] = []
@@ -152,7 +233,11 @@ class TraceDetectionService:
         return StabilityResult(stable=stable, variants=variants, note=note)
 
     def _reasoning(
-        self, s: TraceScore, verdict: Verdict, warnings: list[str]
+        self,
+        s: TraceScore,
+        verdict: Verdict,
+        warnings: list[str],
+        starts: list[float],
     ) -> list[str]:
         low, high = self._thr
         if verdict is Verdict.UNCERTAIN:
@@ -166,15 +251,16 @@ class TraceDetectionService:
                 f"Called {verdict.value} because the score ({s.p_fake:.0%}) is past "
                 f"the {line:.0%} line."
             )
-        most = int(np.argmax(s.attention))
+        toward_ai = s.p_fake >= 0.5
+        top = int(np.argmax(s.window_probs) if toward_ai else np.argmin(s.window_probs))
         parts = ", ".join(f"{p:.0%}" for p in s.window_probs)
         return [
             first,
             f"{len(s.window_probs)} parts of the video were scored: {parts}."
             if len(s.window_probs) > 1
             else "The video is short, so one 2 second window was scored.",
-            f"In the first window, frame {most + 1} counted most "
-            f"({s.attention[most]:.0%} of the attention).",
+            f"The part starting at {_clock(starts[top])} leaned most toward "
+            f"{'AI' if toward_ai else 'real'}.",
             f"Other crops and the mirror image score {s.band[0]:.0%} to {s.band[1]:.0%}.",
             *warnings[:2],
         ]
@@ -189,10 +275,20 @@ class TraceDetectionService:
         m = self._m.manifest
         auc = m["metrics"]["nested_auc"]
         verdict = verdict_for(s.p_fake, *self._thr)
-        frames = windows[0]
-        shown = sorted(int(i) for i in np.argsort(-s.attention)[:4])
-        cams = heatmaps(self._m.model, frames, shown, toward_ai=s.p_fake >= 0.5)
-        warnings = frame_shortcut_warnings(frames)
+        starts = [float(v) for v in info.get("window_starts") or [0.0]]
+        times = frame_times(starts)
+        toward_ai = s.p_fake >= 0.5
+        shown = pick_frames(s.window_probs, s.attention, times, toward_ai)
+        cams = {
+            w: heatmaps(
+                self._m.model,
+                windows[w],
+                [t for v, t in shown if v == w],
+                toward_ai=toward_ai,
+            )
+            for w in {w for w, _ in shown}
+        }
+        warnings = frame_shortcut_warnings(windows[0])
         if s.window_probs.max() - s.window_probs.min() > 0.5:
             warnings.append("Parts of the video score very differently.")
         if s.band[1] - s.band[0] > 0.4:
@@ -225,7 +321,9 @@ class TraceDetectionService:
             ),
             evidence_for=[],
             counter_evidence=[],
-            counterfactual=("The score after each frame is shown in the frame chart."),
+            counterfactual=(
+                "The running score through each sampled part is shown in the chart."
+            ),
             reliability=Reliability(
                 novelty_score=0.0,
                 outside_training=False,
@@ -255,18 +353,21 @@ class TraceDetectionService:
             ),
             frames=[
                 FrameItem(
-                    index=i,
-                    reason=f"Frame {i + 1}: {s.attention[i]:.0%} of the attention",
-                    thumb=self._thumb(frames[i]),
-                    cam_thumb=self._thumb(cams[i]),
+                    index=w * FRAMES + t,
+                    time_s=times[w * FRAMES + t],
+                    reason=f"At {_clock(times[w * FRAMES + t])}, in a part scoring "
+                    f"{s.window_probs[w]:.0%} AI",
+                    thumb=self._thumb(windows[w][t]),
+                    cam_thumb=self._thumb(cams[w][t]),
                 )
-                for i in shown
+                for w, t in shown
             ],
-            frame_scores=[float(v) for v in s.frame_probs],
+            frame_scores=[float(v) for v in s.frame_probs.ravel()],
+            frame_times=times,
             video_info=info,
             sampling=sampling_facts(info),
             verification=[{"check": c, "ok": ok, "detail": d} for c, ok, d in checks],
-            reasoning=self._reasoning(s, verdict, warnings),
+            reasoning=self._reasoning(s, verdict, warnings, starts),
             contributions={},
             disclaimer=DISCLAIMER,
         )

@@ -80,7 +80,7 @@ def _shutdown(sock: socket.socket) -> None:
 
 
 def fetch(
-    url: str, dest: Path, max_bytes: int, timeout: float = 10.0, total: float = 300.0
+    url: str, dest: Path, max_bytes: int, timeout: float = 10.0, total: float = 900.0
 ) -> None:
     """Write the video at `url` to `dest`. Raises UploadRejected or PayloadTooLarge."""
     for _ in range(4):  # the link and up to three redirects

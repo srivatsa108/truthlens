@@ -20,8 +20,8 @@ from truthlens.cnnrnn.train import CROP
 class TraceScore:
     p_fake: float
     band: tuple[float, float]  # spread over windows, other crops and the mirror image
-    frame_probs: NDArray[np.float64]  # first window: score after reading each frame
-    attention: NDArray[np.float64]  # first window: how much each frame counted
+    frame_probs: NDArray[np.float64]  # (W, T): score after reading each frame
+    attention: NDArray[np.float64]  # (W, T): how much each frame counted
     window_probs: NDArray[np.float64]  # each window on its own
 
 
@@ -43,17 +43,23 @@ def score(model: TraceNet, platt: Platt, frames: FrameStack) -> TraceScore:
     """`frames` is one window (T, H, W, 3) or several (W, T, H, W, 3)."""
     windows = frames if frames.ndim == 5 else frames[None]
     model.eval()
-    logits = np.stack([model(_views(w)).double().numpy() for w in windows])
+    # One pass per window gives the verdict, the running score and the attention.
+    logits_list, running_list, attention_list = [], [], []
+    for w in windows:
+        states, attention = model._states(_views(w))  # noqa: SLF001 - same package
+        pooled = (states * attention.unsqueeze(2)).sum(dim=1)
+        logits_list.append(model.head(pooled).squeeze(1).double().numpy())
+        running_list.append(model.head(states[0]).squeeze(1).double().numpy())
+        attention_list.append(attention[0].double().numpy())
+    logits = np.stack(logits_list)
     centre = logits[:, 0]
     every = platt(logits)
     overall = float(platt(np.array([centre.mean()]))[0])
-    h, w = model._states(_views(windows[0])[:1])  # noqa: SLF001 - same package
-    running = model.head(h[0]).squeeze(1).double().numpy()
     return TraceScore(
         p_fake=overall,
         band=(min(float(every.min()), overall), max(float(every.max()), overall)),
-        frame_probs=platt(running),
-        attention=w[0].double().numpy(),
+        frame_probs=platt(np.stack(running_list)),
+        attention=np.stack(attention_list),
         window_probs=platt(centre),
     )
 

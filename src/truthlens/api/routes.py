@@ -39,9 +39,12 @@ from truthlens.ingest.fetch_url import fetch
 from truthlens.ingest.provenance import inspect
 from truthlens.ingest.social import fetch_site, is_site_link
 from truthlens.ingest.validator import (
+    IMAGE_EXTENSIONS,
     extension_of,
     has_video_magic,
+    is_image_ext,
     safe_display_name,
+    validate_image_upload,
     validate_upload,
 )
 from truthlens.modeling.labels import list_videos
@@ -100,11 +103,11 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
         if length and length.isdigit() and int(length) > cap + 1024 * 1024:
             raise PayloadTooLarge("The file is larger than the allowed upload size.")
         name = safe_display_name(file.filename or "", cfg.limits.max_filename_len)
-        if extension_of(name) not in cfg.ingest.extensions:
+        ext = extension_of(name)
+        allowed = set(cfg.ingest.extensions) | IMAGE_EXTENSIONS
+        if ext not in allowed:
             raise UploadRejected("Unsupported file type.")
-        tmp = (
-            Path(tempfile.gettempdir()) / f"tl_{uuid.uuid4().hex}.{extension_of(name)}"
-        )
+        tmp = Path(tempfile.gettempdir()) / f"tl_{uuid.uuid4().hex}.{ext}"
         try:
             size, head = 0, b""
             with tmp.open("wb") as out:
@@ -117,7 +120,10 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
                             "The file is larger than the allowed upload size."
                         )
                     out.write(chunk)
-            validate_upload(name, head, size, cfg)
+            if is_image_ext(name):
+                validate_image_upload(name, head, size, cfg)
+            else:
+                validate_upload(name, head, size, cfg)
         except Exception:
             tmp.unlink(missing_ok=True)
             raise
@@ -125,7 +131,16 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
 
     def answer_for(path: Path, stability: bool) -> dict[str, Any]:
         with busy():
-            result = deps.service().analyze(path, with_stability=stability)
+            svc = deps.service()
+            result: dict[str, Any]
+            if is_image_ext(path.name):
+                if not hasattr(svc, "analyze_image"):
+                    raise UploadRejected(
+                        "Image analysis is not supported by this model."
+                    )
+                result = svc.analyze_image(path, with_stability=stability)
+            else:
+                result = svc.analyze(path, with_stability=stability)
             result["provenance"] = inspect(path)
         return result
 

@@ -19,10 +19,9 @@ SITES = (
     "youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "instagram.com",
     "x.com", "twitter.com", "facebook.com", "fb.watch", "reddit.com",
 )  # fmt: skip
-MAX_SOURCE_SECONDS = 1200
 _FAILED = (
-    "That video could not be downloaded from the site. It may be private, too long "
-    "(over 20 minutes) or blocking downloads. Download it yourself and upload the file."
+    "That video could not be downloaded from the site. It may be private, live, too "
+    "large or blocking downloads. Download it yourself and upload the file."
 )
 
 
@@ -47,7 +46,7 @@ def enabled() -> bool:
 
 
 def fetch_site(
-    url: str, dest: Path, max_bytes: int, seconds: int = 600, timeout: int = 300
+    url: str, dest: Path, max_bytes: int, seconds: int = 86400, timeout: int = 900
 ) -> None:
     """Write the first `seconds` of the video on that page to `dest` as MP4."""
     if not enabled() or not is_site_link(url):
@@ -58,7 +57,7 @@ def fetch_site(
             sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist",
             "--no-cache-dir", "--no-warnings", "--quiet", "--socket-timeout", "15",
             "--max-filesize", str(max_bytes),
-            "--match-filter", f"duration <=? {MAX_SOURCE_SECONDS} & !is_live",
+            "--match-filter", "!is_live",
             "-f", "bv*[height<=720][ext=mp4]/b[height<=720][ext=mp4]/b[ext=mp4]",
             "-o", str(raw), "--", url.strip(),
         ]  # fmt: skip
