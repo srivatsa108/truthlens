@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # API image: FastAPI plus ffmpeg. Base tag is pinned to a digest by `make pin-digests`.
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY requirements.txt .
@@ -9,7 +9,7 @@ COPY pyproject.toml ./
 COPY src ./src
 RUN /opt/venv/bin/pip install --no-deps .
 
-FROM python:3.12-slim
+FROM python:3.13-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 \
  && rm -rf /var/lib/apt/lists/* \

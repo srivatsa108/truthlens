@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 # UI image: Streamlit only. No ffmpeg, no model files, no data, no keys.
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY docker/ui-requirements.txt requirements.txt
 RUN python -m venv /opt/venv && /opt/venv/bin/pip install --require-hashes -r requirements.txt
 
-FROM python:3.12-slim
+FROM python:3.13-slim
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
