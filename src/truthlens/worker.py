@@ -89,7 +89,7 @@ def tracenet_frames(path: Path, cfg: AppConfig) -> dict[str, Any]:
     meta = probe(path, cfg.limits.ffprobe_timeout_s)
     check_caps(meta, cfg)
     with tempfile.TemporaryDirectory() as tmp:
-        frames, starts = read_windows(path, Path(tmp) / "norm.mp4")
+        frames, starts = read_windows(path, Path(tmp) / "norm.mp4", meta.duration_s)
     return {
         "video_info": asdict(meta),
         "starts": starts,

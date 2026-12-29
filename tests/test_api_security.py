@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import io
 from pathlib import Path
 
@@ -117,10 +118,10 @@ def test_upload_wrong_extension_and_magic(client: TestClient) -> None:
 
 
 def test_oversize_upload_rejected(deps: Deps, cfg: AppConfig) -> None:
-    big = io.BytesIO(
-        b"\x00\x00\x00\x18ftypmp42"
-        + b"0" * (cfg.limits.max_upload_mb * 1024 * 1024 + 10)
-    )
+    # A 1 MB cap for this test, so it need not build a file of the shipped size.
+    small = cfg.limits.model_copy(update={"max_upload_mb": 1})
+    deps = dataclasses.replace(deps, cfg=cfg.model_copy(update={"limits": small}))
+    big = io.BytesIO(b"\x00\x00\x00\x18ftypmp42" + b"0" * (1024 * 1024 + 10))
     c = TestClient(create_app(deps), raise_server_exceptions=False)
     r = c.post("/v1/analyze", headers=U, files={"file": ("big.mp4", big, "video/mp4")})
     assert r.status_code == 413

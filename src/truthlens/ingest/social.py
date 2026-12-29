@@ -19,7 +19,6 @@ SITES = (
     "youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "instagram.com",
     "x.com", "twitter.com", "facebook.com", "fb.watch", "reddit.com",
 )  # fmt: skip
-SECONDS = 30  # as much as the upload caps allow
 MAX_SOURCE_SECONDS = 1200
 _FAILED = (
     "That video could not be downloaded from the site. It may be private, too long "
@@ -47,8 +46,10 @@ def enabled() -> bool:
     return os.environ.get("TRUTHLENS_SITE_LINKS", "true").lower() != "false"
 
 
-def fetch_site(url: str, dest: Path, max_bytes: int, timeout: int = 120) -> None:
-    """Write the first SECONDS of the video on that page to `dest` as MP4."""
+def fetch_site(
+    url: str, dest: Path, max_bytes: int, seconds: int = 600, timeout: int = 300
+) -> None:
+    """Write the first `seconds` of the video on that page to `dest` as MP4."""
     if not enabled() or not is_site_link(url):
         raise UploadRejected("Links from that site are not accepted.")
     with tempfile.TemporaryDirectory() as tmp:
@@ -71,7 +72,7 @@ def fetch_site(url: str, dest: Path, max_bytes: int, timeout: int = 120) -> None
             raise UploadRejected(_FAILED)
         trim = [
             "ffmpeg", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file",
-            "-i", str(raw), "-t", str(SECONDS), "-an", "-c:v", "copy", "-f", "mp4", str(dest),
+            "-i", str(raw), "-t", str(seconds), "-an", "-c:v", "copy", "-f", "mp4", str(dest),
         ]  # fmt: skip
         try:
             subprocess.run(trim, capture_output=True, timeout=timeout, check=True)

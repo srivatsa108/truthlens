@@ -89,6 +89,7 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
             "frozen": deps.frozen(),
             # Lets the page turn down an oversized file before sending it.
             "max_upload_mb": cfg.limits.max_upload_mb,
+            "max_duration_s": cfg.limits.max_duration_s,
         }
 
     # ---- detect -------------------------------------------------------
@@ -149,7 +150,7 @@ def build_router(deps: Deps, guard: AuthGuard, limiter: Limiter) -> APIRouter:
         try:
             with busy():
                 if is_site_link(body.url):
-                    fetch_site(body.url, tmp, cap)
+                    fetch_site(body.url, tmp, cap, int(cfg.limits.max_duration_s))
                 else:
                     fetch(body.url, tmp, cap)
             return answer_for(tmp, body.stability)

@@ -109,7 +109,9 @@ not documented. Check this before any commercial use.
 
 ## Limitations
 
-* At most three 2 second windows of the first 30 seconds are examined.
+* Only short samples are examined: at most three 2 second windows of a video up to 30 seconds,
+  and ten spread from start to end of a longer one (limit 10 minutes, 250 MB). The score is
+  their average, so a short AI part inside a long real video can be missed.
 * Training covers a few generators; accuracy on others is far lower (see Results).
 * A verdict is an estimate, not proof.
 

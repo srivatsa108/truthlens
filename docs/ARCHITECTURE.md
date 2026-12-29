@@ -30,7 +30,8 @@ FastAPI (api/main.py, api/routes.py)         serves the pages; limits, checks, r
 1. `web/app.js` sends the file to `POST /v1/analyze`.
 2. `api/routes.py` checks size, name and file signature, then writes a temporary file.
 3. `bootstrap.Deps.service()` loads the current model, checking its SHA-256.
-4. The worker re-encodes up to three 2 second windows of the first 30 s and returns 8 frames each.
+4. The worker re-encodes 2 second windows and returns 8 frames each: up to three for a video of
+   30 s or less, ten spread over a longer one. It seeks to each, so length hardly changes the cost.
 5. `cnnrnn/serve.py` averages the windows, scores other crops and the mirror image for the range,
    and draws the heatmaps.
 6. Real below 0.35, AI above 0.65, otherwise Uncertain.

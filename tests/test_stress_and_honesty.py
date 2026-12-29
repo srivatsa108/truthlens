@@ -65,7 +65,7 @@ def test_malformed_upload_flood_gets_4xx_and_leaves_nothing_behind(
     )
     long = tmp_path / "long.mp4"
     ffmpeg(
-        "-f", "lavfi", "-i", "color=c=black:size=64x64:rate=1:duration=45", str(long)
+        "-f", "lavfi", "-i", "color=c=black:size=64x64:rate=1:duration=601", str(long)
     )
     multi = tmp_path / "multi.mp4"
     ffmpeg("-f", "lavfi", "-i", "testsrc=duration=2:size=64x64:rate=10", "-f", "lavfi", "-i",

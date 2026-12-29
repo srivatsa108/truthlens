@@ -10,60 +10,104 @@
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#check">TruthLens</a>
-  <nav aria-label="Pages">
-    <a href="#check">Check a video</a>
-    <a href="#accuracy">Accuracy</a>
-    <a href="#admin">Admin</a>
-  </nav>
-  <span id="link-status" class="status" data-state="wait" role="status">Connecting</span>
-  <button id="voice" type="button" class="quiet" aria-pressed="false" hidden>Voice off</button>
-  <label class="theme">Theme
-    <select id="theme">
-      <option value="auto">Match device</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-    </select>
-  </label>
+  <div class="top-inner">
+    <a class="brand" href="#check">
+      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="11" class="bm-ring"/>
+        <circle cx="14" cy="14" r="6.5" class="bm-inner"/>
+        <circle cx="14" cy="14" r="2.2" class="bm-core"/>
+      </svg>
+      <span>TruthLens</span>
+    </a>
+    <nav aria-label="Pages">
+      <a href="#check">Check a video</a>
+      <a href="#accuracy">Accuracy</a>
+      <a href="#admin">Admin</a>
+    </nav>
+    <div class="top-controls">
+      <span id="link-status" class="status" data-state="wait" role="status">Connecting</span>
+      <button id="voice" type="button" class="quiet" aria-pressed="false" hidden>Voice off</button>
+      <label class="theme">
+        <span class="theme-label">Theme</span>
+        <select id="theme" aria-label="Theme">
+          <option value="auto">Match device</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+    </div>
+  </div>
 </header>
 
-<form id="keygate" class="keygate" hidden>
-  <label for="userkey">This site needs an access key</label>
-  <input id="userkey" type="password" autocomplete="off">
+<form id="keygate" class="keygate hud" hidden>
+  <h2>Access required</h2>
+  <p class="muted">Enter your access key to use TruthLens.</p>
+  <label for="userkey">Access key</label>
+  <input id="userkey" type="password" autocomplete="off" placeholder="Enter key…">
   <button>Sign in</button>
   <p class="error" id="keyerror" role="alert"></p>
 </form>
 
 <main>
   <section id="page-check">
-    <h1>Is this video real, or made by AI?</h1>
+    <div class="hero">
+      <p class="eyebrow">Local video forensics</p>
+      <h1>Is this video real, or made by AI?</h1>
+      <p class="lead">Runs entirely on this server. Nothing is shared with third parties, and uploaded videos are deleted after analysis.</p>
+    </div>
+
     <div class="split">
       <form id="ask" class="hud">
         <fieldset class="source">
           <legend>Where is the video?</legend>
-          <label><input type="radio" name="source" value="file" checked> On this device</label>
-          <label><input type="radio" name="source" value="link"> At a link</label>
+          <div class="segmented">
+            <label class="seg"><input type="radio" name="source" value="file" checked><span>On this device</span></label>
+            <label class="seg"><input type="radio" name="source" value="link"><span>At a link</span></label>
+          </div>
         </fieldset>
+
         <div id="from-file">
           <label class="drop" id="drop">
-            <span>Drop up to 5 videos here, or choose files</span>
-            <small>mp4, mov or webm</small>
-            <input id="files" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" multiple>
+            <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="drop-title">Drop up to 5 videos here, or <strong>choose files</strong></span>
+            <span class="formats" aria-hidden="true"><span>MP4</span><span>MOV</span><span>WEBM</span></span>
+            <small id="caps">Up to 250 MB and 10 minutes each.</small>
+            <input id="files" class="sr-only" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" multiple>
           </label>
+          <div class="chosen-head" id="chosen-head" hidden>
+            <span id="chosen-count" class="muted"></span>
+            <button type="button" class="link-btn" id="clear-files">Clear all</button>
+          </div>
           <ul id="chosen" class="chosen"></ul>
           <video id="preview" controls muted hidden></video>
         </div>
+
         <div id="from-link" hidden>
-          <label for="link">Link to a video</label>
+          <label for="link" class="field-label">Link to a video</label>
           <input id="link" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…">
-          <small>A video file, or a page on YouTube, Vimeo, TikTok, Instagram, X, Facebook or Reddit. Only the first 30 seconds are used.</small>
+          <small>A direct video file, or a page on YouTube, Vimeo, TikTok, Instagram, X, Facebook or Reddit. Long videos are sampled from start to end.</small>
         </div>
-        <label class="tick"><input id="stability" type="checkbox"> Also test altered copies to see if the answer holds (slower)</label>
-        <button id="go" disabled>Analyse</button>
-        <small>Videos are deleted after analysis.</small>
+
+        <label class="tick card-tick">
+          <input id="stability" type="checkbox">
+          <span>
+            <strong>Check altered copies</strong>
+            <small>Re-tests resized and compressed variants to see if the answer holds (slower).</small>
+          </span>
+        </label>
+
+        <button id="go" class="primary-cta" disabled>Analyse</button>
+        <p class="privacy-note">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 4 4.5v4.8c0 3.7 2.5 7 6 8.2 3.5-1.2 6-4.5 6-8.2V4.5L10 2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m7.5 10 1.7 1.7 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Videos are deleted immediately after analysis.</span>
+        </p>
       </form>
+
       <div class="stage hud">
         <div class="lens" id="lens" data-state="idle">
+          <div class="lens-glow" aria-hidden="true"></div>
           <svg viewBox="0 0 200 200" aria-hidden="true">
             <circle class="ticks" cx="100" cy="100" r="94" pathLength="120"/>
             <circle class="orbit" cx="100" cy="100" r="83" pathLength="100"/>
@@ -76,28 +120,56 @@
         <p id="say" class="say" role="status">Give me a video and I will tell you whether it looks filmed or generated.</p>
         <div class="row centre" id="actions"></div>
         <div id="out">
-          <p class="muted">I look at up to three short stretches: the picture, the grain left when the picture is removed, and how both change over time. My answer is an estimate, not proof. See <a href="#accuracy">how often I am wrong</a>.</p>
+          <div class="intro-grid">
+            <div class="intro-card">
+              <span class="intro-num">01</span>
+              <strong>Picture</strong>
+              <p>Looks for visual cues across up to three short stretches of the clip.</p>
+            </div>
+            <div class="intro-card">
+              <span class="intro-num">02</span>
+              <strong>Grain</strong>
+              <p>Studies fine residual noise left behind when the scene is removed.</p>
+            </div>
+            <div class="intro-card">
+              <span class="intro-num">03</span>
+              <strong>Motion</strong>
+              <p>Checks how both the picture and grain change from frame to frame.</p>
+            </div>
+          </div>
+          <p class="muted centre-text">My answer is an estimate, not proof. See <a href="#accuracy">how often I am wrong</a>.</p>
         </div>
       </div>
     </div>
   </section>
 
   <section id="page-accuracy" hidden>
-    <h1>How often is it right?</h1>
+    <div class="hero">
+      <p class="eyebrow">Evaluation &amp; limits</p>
+      <h1>How often is it right?</h1>
+    </div>
     <div id="accuracy"></div>
   </section>
 
   <section id="page-admin" hidden>
-    <h1>Admin</h1>
-    <form id="adminsign">
+    <div class="hero">
+      <p class="eyebrow">Operations</p>
+      <h1>Admin</h1>
+    </div>
+    <form id="adminsign" class="hud narrow-card">
       <label for="adminkey">Admin key</label>
-      <input id="adminkey" type="password" autocomplete="off">
+      <input id="adminkey" type="password" autocomplete="off" placeholder="Enter admin key…">
       <button>Sign in</button>
       <p class="error" id="adminerror" role="alert"></p>
     </form>
     <div id="admin"></div>
   </section>
 </main>
-<footer><p id="model"></p><p>An estimate, not proof. Do not accuse anyone on the strength of this score alone.</p></footer>
+<footer>
+  <div class="footer-inner">
+    <p id="model"></p>
+    <p>An estimate, not proof. Do not accuse anyone on the strength of this score alone.</p>
+  </div>
+</footer>
 </body>
 </html>

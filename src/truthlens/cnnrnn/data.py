@@ -18,6 +18,7 @@ FRAMES, SIZE, SECONDS = 8, 160, 2
 RATE, STRIDE = 8, 2
 CACHED = 24  # 3 s per training video, so training can also read faster or slower
 WINDOWS, MAX_SECONDS = 3, 30
+LONG_WINDOWS = 10  # spread over anything longer than MAX_SECONDS
 EXTENSIONS = {".mp4", ".mov", ".webm", ".avi", ".mkv"}
 SUPPLIED = (("original_videos", 0), ("fake_reels", 1))
 LABELS = (("real", 0), ("ai", 1))
@@ -71,11 +72,11 @@ def holdout(
     return [i for i in range(len(items)) if i not in held], sorted(val)
 
 
-def normalise(src: Path, dst: Path, seconds: int) -> None:
+def normalise(src: Path, dst: Path, seconds: int, start: float = 0.0) -> None:
     """Same size, frame rate and codec for every video, so format cannot give the class away."""
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file",
-        "-i", str(src), "-t", str(seconds), "-an",
+        "-ss", f"{start:.3f}", "-i", str(src), "-t", str(seconds), "-an",
         "-vf", f"fps={RATE},scale=320:320:force_original_aspect_ratio=increase,crop=320:320",
         "-c:v", "libx264", "-crf", "28", "-pix_fmt", "yuv420p", str(dst),
     ]  # fmt: skip
@@ -85,10 +86,10 @@ def normalise(src: Path, dst: Path, seconds: int) -> None:
         raise DecodeError("The video could not be normalised.") from exc
 
 
-def _decode(video: Path, scratch: Path, seconds: int) -> FrameStack:
-    """Every frame of the first `seconds`, normalised, at RATE per second."""
+def _decode(video: Path, scratch: Path, seconds: int, start: float = 0.0) -> FrameStack:
+    """Every frame of `seconds` from `start`, normalised, at RATE per second."""
     try:
-        normalise(video.resolve(), scratch, seconds)
+        normalise(video.resolve(), scratch, seconds, start)
         cap = cv2.VideoCapture(str(scratch))
         out: list[np.ndarray] = []
         try:
@@ -126,8 +127,31 @@ def read_video(video: Path, scratch: Path) -> FrameStack:
     return _decode(video, scratch, CACHED // RATE)
 
 
-def read_windows(video: Path, scratch: Path) -> tuple[FrameStack, list[float]]:
-    """Up to WINDOWS windows spread over the video, and when each one starts."""
+def _spread_windows(
+    video: Path, scratch: Path, duration: float
+) -> tuple[FrameStack, list[float]]:
+    """Seek to evenly spaced places, so a long video is never decoded in full."""
+    span = FRAMES * STRIDE // RATE
+    stacks: list[FrameStack] = []
+    starts: list[float] = []
+    for t in np.linspace(0, duration - span - 1, LONG_WINDOWS):
+        try:
+            clip = _decode(video, scratch, span, float(t))
+        except DecodeError:  # the file stops short of the length it claims
+            continue
+        stacks.append(window(clip, STRIDE))
+        starts.append(round(float(t), 3))
+    if not stacks:
+        raise DecodeError("The video has too few frames.")
+    return np.stack(stacks), starts
+
+
+def read_windows(
+    video: Path, scratch: Path, duration: float = 0.0
+) -> tuple[FrameStack, list[float]]:
+    """Windows spread over the video, and when each one starts."""
+    if duration > MAX_SECONDS:
+        return _spread_windows(video, scratch, duration)
     clip = _decode(video, scratch, MAX_SECONDS)
     last = len(clip) - 1 - STRIDE * (FRAMES - 1)
     count = 1 if last <= 0 else min(WINDOWS, 1 + last // (FRAMES * STRIDE // 2))

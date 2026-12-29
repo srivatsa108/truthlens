@@ -2,12 +2,12 @@
 # Override any value with an environment variable: TRUTHLENS__<SECTION>__<KEY>=value
 
 [limits]
-max_upload_mb = 50
-max_duration_s = 30.0
+max_upload_mb = 250
+max_duration_s = 600.0       # 10 minutes
 max_width = 3840          # longest side allowed (up to 4K, portrait or landscape)
 max_height = 3840
-max_frames = 900
-ffprobe_timeout_s = 15
+max_frames = 36000         # 10 minutes at 60 frames a second
+ffprobe_timeout_s = 60
 decode_timeout_s = 120
 max_filename_len = 255
 

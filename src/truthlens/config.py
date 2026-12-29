@@ -28,7 +28,7 @@ class _Strict(BaseModel):
 
 
 class Limits(_Strict):
-    max_upload_mb: int = Field(50, gt=0, le=2048)
+    max_upload_mb: int = Field(250, gt=0, le=2048)
     max_duration_s: float = Field(30.0, gt=0)
     max_width: int = Field(1920, gt=0)
     max_height: int = Field(1920, gt=0)

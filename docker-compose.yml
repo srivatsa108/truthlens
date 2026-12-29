@@ -47,7 +47,7 @@ services:
         source: "./docs"
         target: /app/docs
     tmpfs:
-      - /tmp:size=1g,mode=1777
+      - /tmp:size=3g,mode=1777
     ports:
       - "127.0.0.1:8000:8000"
     # Outgoing access is needed to fetch videos from links.

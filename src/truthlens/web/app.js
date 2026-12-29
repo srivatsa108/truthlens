@@ -6,7 +6,7 @@ const MAX_FILES = 5;
 let userKey = "";
 let adminKey = "";
 let thresholds = { low: 0.35, high: 0.65 };
-let maxUploadMb = 50;
+let maxUploadMb = 250;
 let busy = false;
 let stop = null; // ends the request in flight
 const EXTENSIONS = ["mp4", "mov", "webm"];
@@ -51,13 +51,19 @@ function send(path, { form, json, onSent }) {
     const fail = (message) => reject(new Error(message));
     xhr.open("POST", path);
     xhr.responseType = "json";
-    xhr.timeout = 300000;
+    let waiting; // counts only once the video has arrived, so a slow upload is not cut off
     if (userKey) xhr.setRequestHeader("X-API-Key", userKey);
     if (json) xhr.setRequestHeader("Content-Type", "application/json");
     xhr.upload.onprogress = (e) => e.lengthComputable && onSent(e.loaded / e.total);
-    xhr.upload.onload = () => onSent(1);
+    xhr.upload.onload = () => {
+      onSent(1);
+      waiting = setTimeout(() => {
+        fail("No answer after 10 minutes. The server may be overloaded.");
+        xhr.abort();
+      }, 600000);
+    };
+    xhr.onloadend = () => clearTimeout(waiting);
     xhr.onerror = () => fail("The connection to the server dropped.");
-    xhr.ontimeout = () => fail("No answer after 5 minutes. The server may be overloaded.");
     xhr.onabort = () => fail("Cancelled.");
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300 && xhr.response) return resolve(xhr.response);
@@ -77,6 +83,12 @@ function save(blob, name) {
 
 const pct = (x) => (x === null || x === undefined ? "n/a" : `${(x * 100).toFixed(1)}%`);
 const whole = (x) => `${Math.round(x * 100)}%`;
+const formatBytes = (bytes) => {
+  if (!bytes) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+};
 const tone = (verdict) => ({ "likely real": "real", uncertain: "unsure", "likely AI": "ai" })[verdict] || "unsure";
 const note = (text, kind = "") => el("p", { class: `note ${kind}`, text });
 const list = (items) => el("ul", {}, ...items.map((t) => el("li", { text: t })));
@@ -110,6 +122,7 @@ function lens(state, big, small, share = 0) {
   $("big").textContent = big;
   $("small").textContent = small;
   $("arc").style.strokeDashoffset = String(100 - share * 100);
+  $("arc").style.opacity = share > 0 ? "1" : "0";
 }
 
 function showVoice() {
@@ -155,10 +168,19 @@ function refreshForm() {
 
 let previewUrl = "";
 function showChosen() {
+  const all = [...$("files").files];
   const files = chosenFiles();
-  const refused = [...$("files").files].filter(problemWith).map((f) => `${f.name}: skipped, ${problemWith(f)}`);
-  const extra = [...refused, ...($("files").files.length - refused.length > MAX_FILES ? [`Only the first ${MAX_FILES} are analysed.`] : [])];
-  $("chosen").replaceChildren(...[...files.map((f) => f.name), ...extra].map((t) => el("li", { text: t })));
+  const refused = all.filter(problemWith);
+  const items = [
+    ...files.map((f) => el("li", {}, el("span", { text: f.name }), el("span", { class: "file-meta", text: formatBytes(f.size) }))),
+    ...refused.map((f) => el("li", { class: "warn" }, el("span", { text: `${f.name}: skipped, ${problemWith(f)}` }), el("span", { class: "file-meta", text: "skipped" }))),
+  ];
+  if (all.length - refused.length > MAX_FILES) {
+    items.push(el("li", { class: "warn" }, el("span", { text: `Only the first ${MAX_FILES} are analysed.` })));
+  }
+  $("chosen-head").hidden = all.length === 0;
+  $("chosen-count").textContent = files.length ? `${files.length} ready to analyse` : "No valid videos selected";
+  $("chosen").replaceChildren(...items);
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   if (!busy && files.length) say(`${files.length === 1 ? "Video loaded" : `${files.length} videos loaded`}. Press Analyse when you are ready.`);
   previewUrl = files.length === 1 ? URL.createObjectURL(files[0]) : "";
@@ -247,8 +269,12 @@ function showResults(done, failed) {
   };
   if (done.length > 1) {
     rows = done.map((d, i) => el("tr", { class: "pick", tabindex: "0", onclick: () => pick(i), onkeydown: (e) => e.key === "Enter" && pick(i) },
-      el("td", { text: d.name }), el("td", { class: tone(d.res.verdict), text: d.res.verdict }), el("td", { text: `${whole(d.res.p_fake)} AI` })));
-    parts.push(el("table", {}, el("tbody", {}, ...rows)));
+      el("td", { text: d.name }),
+      el("td", {}, el("span", { class: `pill ${tone(d.res.verdict)}`, text: d.res.verdict })),
+      el("td", { text: `${whole(d.res.p_fake)} AI` })));
+    parts.push(el("div", { class: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, el("th", { text: "File" }), el("th", { text: "Verdict" }), el("th", { text: "Score" }))),
+      el("tbody", {}, ...rows))));
   }
   $("out").replaceChildren(...parts, detail);
   if (done.length) pick(0);
@@ -276,10 +302,13 @@ function result({ name, file, res }) {
   const reliability = j.reliability;
   const title = { "likely real": "Likely real", uncertain: "Not sure", "likely AI": "Likely AI" }[res.verdict] || res.verdict;
   const out = [
-    el("p", { class: "muted", text: name }),
-    el("h2", { class: `verdict ${tone(res.verdict)}`, text: title }),
-    el("p", { text: `Plausible range ${whole(band[0])} to ${whole(band[1])} chance of AI.` }),
-    ...rail(res.p_fake, band),
+    el("div", { class: "verdict-card" },
+      el("p", { class: "verdict-file", text: name }),
+      el("div", { class: "verdict-head" },
+        el("h2", { class: `verdict ${tone(res.verdict)}`, text: title }),
+        el("span", { class: `pill ${tone(res.verdict)}`, text: `${whole(res.p_fake)} AI chance` })),
+      el("p", { class: "verdict-range", text: `Plausible range ${whole(band[0])} to ${whole(band[1])} chance of AI.` }),
+      ...rail(res.p_fake, band)),
   ];
   if (res.provenance?.ai_declared) out.push(note(`The file declares itself AI-generated in its Content Credentials (signature: ${res.provenance.credentials.state}).`, "bad"));
   if (reliability.outside_training) out.push(note(reliability.novelty_note));
@@ -449,8 +478,9 @@ function matrix(title, counts, columns) {
 
 function scores(r) {
   const out = [el("p", { class: "muted", text: `${r.n} videos.${r.note ? ` ${r.note}.` : ""}` }),
-    ...matrix("Confusion matrix, cut-off 50%", r.confusion, ["Called real", "Called AI"]),
-    ...matrix("With the not-sure zone", r.verdicts, ["Real", "Not sure", "AI"])];
+    el("div", { class: "matrix-grid" },
+      el("div", {}, ...matrix("Confusion matrix, cut-off 50%", r.confusion, ["Called real", "Called AI"])),
+      el("div", {}, ...matrix("With the not-sure zone", r.verdicts, ["Real", "Not sure", "AI"])))];
   for (const [title, group] of GROUPS) {
     out.push(el("h3", { text: title }), el("dl", { class: "figures" }, ...group.map(([key, label, meaning]) => {
       const v = r[key];
@@ -510,31 +540,34 @@ async function loadAdmin() {
 
   box.replaceChildren(
     el("div", { class: "row" }, button("Sign out", async () => { adminKey = ""; await loadAdmin(); }, "quiet")),
-    el("h2", { text: "Score a folder of videos" }),
-    el("div", { class: "row" }, el("label", { for: "folder", text: "Folder" }), folder, button("Run batch", () => runBatch(folder.value, job))),
-    job,
-    el("h2", { text: "Models" }),
-    el("p", { text: `Live version: ${models.current || "none"}` }),
-    table(["Version", "Model", "Created", "AUC"], models.versions.map((v) => [v.version, v.model_name, v.created, v.metrics.nested_auc.point.toFixed(3)])),
-    el("div", { class: "row" }, el("label", { for: "version", text: "Version" }), version,
-      button("Verify", async () => {
-        const r = await admin("/v1/models/verify", { method: "POST", json: { version: version.value } });
-        say(table(["Check", "Result"], r.checks.map((c) => [c.check || c.name, c.ok ? "OK" : "Failed"])));
-      }, "quiet"),
-      button("Make live", async () => {
-        await admin("/v1/models/promote", { method: "POST", json: { version: version.value } });
-        await loadAdmin();
-      }),
-      button("Roll back", async () => {
-        await admin("/v1/models/rollback", { method: "POST" });
-        await loadAdmin();
-      }, "quiet")),
-    el("h2", { text: "Freeze" }),
-    el("p", { text: config.frozen ? "The model is frozen." : "The model is not frozen." }),
-    el("div", { class: "row" },
-      button("Freeze", async () => { await admin("/v1/freeze", { method: "POST", json: { frozen: true } }); await loadAdmin(); }, "quiet"),
-      el("label", { for: "phrase", text: "To unfreeze, type UNFREEZE MODEL" }), phrase,
-      button("Unfreeze", async () => { await admin("/v1/freeze", { method: "POST", json: { frozen: false, phrase: phrase.value } }); await loadAdmin(); }, "quiet")),
+    el("section", { class: "hud admin-card" },
+      el("h2", { text: "Score a folder of videos" }),
+      el("div", { class: "row" }, el("label", { for: "folder", text: "Folder" }), folder, button("Run batch", () => runBatch(folder.value, job))),
+      job),
+    el("section", { class: "hud admin-card" },
+      el("h2", { text: "Models" }),
+      el("p", { class: "muted", text: `Live version: ${models.current || "none"}` }),
+      table(["Version", "Model", "Created", "AUC"], models.versions.map((v) => [v.version, v.model_name, v.created, v.metrics.nested_auc.point.toFixed(3)])),
+      el("div", { class: "row" }, el("label", { for: "version", text: "Version" }), version,
+        button("Verify", async () => {
+          const r = await admin("/v1/models/verify", { method: "POST", json: { version: version.value } });
+          say(table(["Check", "Result"], r.checks.map((c) => [c.check || c.name, c.ok ? "OK" : "Failed"])));
+        }, "quiet"),
+        button("Make live", async () => {
+          await admin("/v1/models/promote", { method: "POST", json: { version: version.value } });
+          await loadAdmin();
+        }),
+        button("Roll back", async () => {
+          await admin("/v1/models/rollback", { method: "POST" });
+          await loadAdmin();
+        }, "quiet"))),
+    el("section", { class: "hud admin-card" },
+      el("h2", { text: "Freeze" }),
+      el("p", { class: "muted", text: config.frozen ? "The model is frozen." : "The model is not frozen." }),
+      el("div", { class: "row" },
+        button("Freeze", async () => { await admin("/v1/freeze", { method: "POST", json: { frozen: true } }); await loadAdmin(); }, "quiet"),
+        el("label", { for: "phrase", text: "To unfreeze, type UNFREEZE MODEL" }), phrase,
+        button("Unfreeze", async () => { await admin("/v1/freeze", { method: "POST", json: { frozen: false, phrase: phrase.value } }); await loadAdmin(); }, "quiet"))),
     out,
     fold("Configuration", el("pre", { text: JSON.stringify(config.config, null, 2) })),
     fold("Audit log", el("pre", { text: models.audit.map((a) => JSON.stringify(a)).join("\n") })),
@@ -593,7 +626,12 @@ async function start() {
   $("keygate").hidden = true;
   document.querySelector("main").hidden = false;
   try {
-    maxUploadMb = (await call("/v1/me")).max_upload_mb || maxUploadMb;
+    const me = await call("/v1/me");
+    maxUploadMb = me.max_upload_mb || maxUploadMb;
+    const mins = Number.isFinite(me.max_duration_s) ? Math.round(me.max_duration_s / 60) : null;
+    $("caps").textContent = mins
+      ? `Up to ${maxUploadMb} MB and ${mins} minutes each.`
+      : `Up to ${maxUploadMb} MB each.`;
   } catch { /* the server checks the size again */ }
   try {
     const s = await call("/v1/model-summary");
@@ -620,6 +658,12 @@ setTheme(localStorage.getItem("theme") || "auto");
 $("theme").addEventListener("change", (e) => setTheme(e.target.value));
 $("ask").addEventListener("submit", analyse);
 $("files").addEventListener("change", showChosen);
+$("clear-files").addEventListener("click", () => {
+  $("files").value = "";
+  showChosen();
+  lens("idle", "Ready", "no video yet", 0);
+  say("Give me a video and I will tell you whether it looks filmed or generated.");
+});
 $("link").addEventListener("input", refreshForm);
 for (const r of document.querySelectorAll("input[name=source]")) r.addEventListener("change", refreshForm);
 for (const type of ["dragenter", "dragover"]) $("drop").addEventListener(type, (e) => { e.preventDefault(); $("drop").classList.add("over"); });
